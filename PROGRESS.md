@@ -79,17 +79,20 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   preserving results across attempts, a simulated tool exception and the
   12-attempt ceiling. A failed tool call currently propagates to the caller.
 
-## Step 7 implemented — 16 December 2026
+## Step 7 complete — 16 December 2026
 
 - Added an OpenAI-compatible Chat Completions provider, request interpretation
   and an autonomous planning loop. Python validates the requested changes and
   evaluates tool calls. No additional package installation was required.
 - All 148 tests passed offline, including the full feedback loop, preservation
   of unchanged constraints, simulated HTTP errors and the planning budget.
-- Live verification remains pending. The development shell has no API key or
-  network access. The opt-in command is `python -m tests.live_openai`.
+- Live Case A passed on Groq with `openai/gpt-oss-120b`. After checking
+  feasibility, the agent chose `detour`. One planning attempt generated 17
+  candidates. Five failed obstacle clearance and 12 passed validation.
+  The three selected routes measured 10.071, 10.071 and 11.602 m, each
+  with 0.5 m minimum clearance. This run required no retries.
 
 ## Next
 
-Verify a live Case A run. Step 8 covers session persistence, bounded failure
-retries and logging. The CLI, output files and Ollama follow later.
+Step 8 covers session persistence, bounded failure retries and logging.
+The CLI, output files and Ollama follow later.

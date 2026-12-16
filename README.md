@@ -223,16 +223,34 @@ The live test sends the request, scene and planning summaries to the configured
 provider. API usage may incur charges. See the
 [OpenAI quickstart](https://developers.openai.com/api/docs/quickstart) for API key setup.
 
-Run from the project root in Fish. The prompt hides the key. Keep credentials
-outside the project directory and never include them in test output or logs.
+Run one of the following examples from the project root in Fish. Use the
+key for the selected provider. The prompt hides it and the local variable
+expires at the end of the block.
+
+**Groq** passed the live Case A check with the following configuration.
+`LLM_PROVIDER=openai` selects the compatible API format. The base URL sends
+the request to Groq. Obtain a key from the [Groq console](https://console.groq.com/keys).
 
 ```fish
-set -gx LLM_PROVIDER openai
-set -gx OPENAI_BASE_URL https://api.openai.com/v1
-set -gx OPENAI_MODEL gpt-5.4-mini
-read -sxP 'OpenAI API key: ' OPENAI_API_KEY
-.venv/bin/python -m tests.live_openai
-set -e OPENAI_API_KEY
+begin
+    read -lxsP 'Groq API key: ' OPENAI_API_KEY
+    and env LLM_PROVIDER=openai \
+        OPENAI_BASE_URL=https://api.groq.com/openai/v1 \
+        OPENAI_MODEL=openai/gpt-oss-120b \
+        .venv/bin/python -m tests.live_openai
+end
+```
+
+**OpenAI** uses the same client with its own endpoint and key.
+
+```fish
+begin
+    read -lxsP 'OpenAI API key: ' OPENAI_API_KEY
+    and env LLM_PROVIDER=openai \
+        OPENAI_BASE_URL=https://api.openai.com/v1 \
+        OPENAI_MODEL=gpt-5.4-mini \
+        .venv/bin/python -m tests.live_openai
+end
 ```
 
 `.env.example` documents the defaults. Python reads the shell environment
