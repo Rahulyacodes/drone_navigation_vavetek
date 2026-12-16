@@ -1,6 +1,7 @@
 # Autonomous 3D Navigation Agent
 
-The project loads scenes and validates candidate routes. Route generation and the command-line interface are pending.
+The project loads scenes, generates candidate routes and validates them.
+Route selection, the agent and the command-line interface are pending.
 
 ## Setup
 
@@ -73,10 +74,47 @@ is allowed and entering the interior fails. With no obstacles, the clearance
 check passes and the internal metric is `None`. The result schema requires a
 number, so the output convention for empty scenes is still open.
 
+## Generate candidate routes
+
+```python
+from navigation.planner import generate_routes
+from navigation.scene import load_scene
+
+scene = load_scene("datasets/case_b.json")
+reports = generate_routes(scene, "detour")
+for report in reports:
+    if report.valid:
+        print(report.waypoints, report.length_m, report.min_clearance_m)
+```
+
+Each call runs one strategy and validates its candidates. This counts as one
+planning attempt even when a batch contains several routes. Reports include
+rejected candidates so the caller can inspect the reasons before retrying.
+
+| Strategy | How it works |
+| --- | --- |
+| `direct` | Test the segment from start to goal. |
+| `detour` | Try bends in open space and turns around obstacle faces offset by the required clearance. Include wider paths near the scene boundaries. |
+| `astar` | Search for a multi-turn path between obstacle corners offset by the required clearance and sampled points in open space. |
+
+A* checks each proposed connection against the obstacles. It explores paths
+in order of distance travelled plus straight-line distance remaining. The
+search uses at most 192 points, including the endpoints, and tries 32 open-space
+samples. Passing a different integer `seed` changes those samples for a retry.
+The same inputs and seed reproduce the same result.
+
+The strategies can miss feasible paths and do not guarantee a global optimum.
+A search with no valid candidate cannot establish infeasibility. Exact duplicates
+are removed within a batch. The assignment's geometric distinctness test and
+ranking are pending.
+
 ## Offline tests
 
 ```sh
 python -m pytest -q
 ```
 
-The tests cover the three datasets, malformed inputs, segment geometry, route limits and tolerances. They also compare measured metrics with the Case A example and check the official result schema.
+The tests cover the three datasets, malformed inputs, segment geometry, route
+limits and tolerances. They compare measured metrics with the Case A example,
+check the result schema and exercise pathfinding through a narrow passage,
+around staggered walls and during a vertical descent.

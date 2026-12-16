@@ -33,7 +33,7 @@ class RouteValidation:
         return not self.failed_checks
 
 
-def _obstacle_check(scene: Scene, points: Waypoints) -> tuple[float | None, bool]:
+def check_obstacles(scene: Scene, points: Waypoints) -> tuple[float | None, bool]:
     """Return measured minimum clearance and whether all obstacles are clear."""
     if not scene.obstacles:
         return None, True
@@ -60,7 +60,7 @@ def validate_route(scene: Scene, waypoints: Sequence[Sequence[float]]) -> RouteV
         raise RouteInputError("First and last waypoints must match the scene start and goal")
 
     length = route_length(points)
-    clearance, clear = _obstacle_check(scene, points)
+    clearance, clear = check_obstacles(scene, points)
 
     # Straight segments stay inside the bounds and below the altitude cap
     # whenever both endpoints do. Obstacles need the continuous check above.

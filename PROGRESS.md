@@ -34,6 +34,20 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   For empty obstacle lists, the validator returns `None` for minimum clearance.
   Resolve the numeric JSON convention when implementing result output.
 
+## Step 4 complete — 16 December 2026
+
+- Added direct, detour and bounded A* strategies in `navigation/planner.py`.
+  Each call returns the validator's reports for one attempt. A* uses the
+  same segment clearance check as the full route validator.
+- The detour strategy found 12 valid candidates in A and 5 in B before
+  distinctness checks. No strategy returned a valid candidate in C.
+- At 0.5 m clearance the gap in B is usable. At 0.51 m the old path fails
+  and A* finds a path around the other side.
+- All 76 tests passed. Separately, revalidating 2,255 candidate reports
+  across 100 seeded random scenes reproduced their original outcomes.
+- A* samples a finite set of points. A missed path is inconclusive.
+
 ## Next
 
-Generate candidate routes and validate each one.
+Step 5 checks geometric distinctness, ranks routes and proves infeasibility
+where justified. Agent tools, providers, CLI, logs and result files follow later.
