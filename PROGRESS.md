@@ -92,6 +92,15 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   The three selected routes measured 10.071, 10.071 and 11.602 m, each
   with 0.5 m minimum clearance. This run required no retries.
 
+## Interactive console — 16 December 2026
+
+- Added an interactive mode for custom requests, local coordinate changes
+  and inspection of model calls and computed waypoints. It reuses the agent
+  loop and keeps the active scene in memory until reset, load or exit.
+- Tested the terminal prompt and local commands manually. Six new offline
+  tests cover follow-ups, failed requests, scene edits and key handling.
+  The live Case A result above used the separate fixed-request test.
+
 ## Next
 
 Step 8 covers session persistence, bounded failure retries and logging.

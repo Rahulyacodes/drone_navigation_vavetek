@@ -26,6 +26,43 @@ after creating the environment and whenever `requirements.txt` changes.
 python -m pip install -r requirements.txt
 ```
 
+## Try your own navigation requests
+
+From the project root, start the interactive console with the same Groq model
+used for the live Case A test. Enter your Groq key at the hidden prompt or set
+`GROQ_API_KEY` in your shell. The console does not save it.
+
+```sh
+.venv/bin/python -m agent.console --groq
+```
+
+The console starts with Case A. Type one line at a time at the `You>` prompt.
+Each natural-language request sends the current scene and request to the
+provider. Each model call shows the chosen tool and arguments. Python displays
+the applied constraints, validation results, ranked metrics and waypoints.
+
+```text
+Find three routes and recommend the shortest.
+Use case B obstacles and limit altitude to 4 m.
+Now prefer the route with the greatest clearance.
+/scene
+/reset
+/start 2 4 2
+/goal 8 1 3
+Find the shortest route.
+/quit
+```
+
+Use `/start` and `/goal` to enter exact coordinates. Use `/trace` to toggle
+the input context and available tool names before each model call. Slash
+commands run locally. Use `/load datasets/case_c.json` to switch scenes,
+`/reset` to restore the last loaded file's original settings, or `/help` to
+list commands. Each successful request carries the active scene forward in
+memory. Exiting discards changes and leaves the input files intact.
+
+Pass `--scene path/to/scene.json` to start with another dataset. Omit
+`--groq` to use the provider configured in the shell as described below.
+
 ## Load a scene
 
 From Python at the project root, load a JSON file into a read-only scene.
