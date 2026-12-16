@@ -1,7 +1,8 @@
 # Autonomous 3D Navigation Agent
 
-The project loads scenes, generates candidate routes and validates them.
-Route selection, the agent and the command-line interface are pending.
+The navigation engine loads scenes, checks feasibility, generates and validates
+candidate routes, and selects up to three alternatives. The agent and the
+command-line interface are pending.
 
 ## Setup
 
@@ -105,8 +106,48 @@ The same inputs and seed reproduce the same result.
 
 The strategies can miss feasible paths and do not guarantee a global optimum.
 A search with no valid candidate cannot establish infeasibility. Exact duplicates
-are removed within a batch. The assignment's geometric distinctness test and
-ranking are pending.
+are removed within a batch.
+
+## Select distinct routes
+
+```python
+from navigation.feasibility import prove_infeasible
+from navigation.planner import generate_routes
+from navigation.ranking import select_routes
+from navigation.scene import load_scene
+
+scene = load_scene("datasets/case_b.json")
+proof = prove_infeasible(scene)
+if proof is not None:
+    print(proof.code, proof.reason)
+else:
+    reports = generate_routes(scene, "detour")
+    for preference in ("shortest", "clearance"):
+        selected = select_routes(reports, preference)
+        if selected:
+            best = selected[0]
+            print(preference, round(best.length_m, 3), best.min_clearance_m)
+```
+
+Pass reports from the same scene and constraints. Changing the preference
+can reuse those reports. A change to obstacles or limits requires revalidation.
+
+- **Distinctness.** Sample each segment every 0.02 m, including its endpoints.
+  Check both directions. A sample must be at least 1.5 m from the entire other
+  path, measured to the nearest point on any segment.
+- **Ranking.** Prefer shorter length or greater clearance as requested. A tie
+  group includes primary values within 0.001 m of the best remaining value.
+  Resolve ties by the other metric, fewer waypoints, then lexicographic waypoint
+  order. Decimal comparison keeps the 1 mm boundary inclusive.
+- **Selection.** Exclude invalid routes and choose the highest-ranked mutually
+  distinct triple. If no triple exists among the candidates, return the best
+  pair, one route or an empty tuple. The first returned route is recommended.
+- **Infeasibility.** A proof requires an invalid endpoint, a straight-line
+  distance exceeding the budget, or a single obstacle blocking an entire
+  cross-section between start and goal. The wall test checks the furthest
+  corners of the allowed crossing plane, including the altitude cap and
+  tolerance. Multiple obstacles acting together may escape these checks.
+  A return value of `None` means the checks were inconclusive.
 
 ## Offline tests
 
@@ -117,4 +158,5 @@ python -m pytest -q
 The tests cover the three datasets, malformed inputs, segment geometry, route
 limits and tolerances. They compare measured metrics with the Case A example,
 check the result schema and exercise pathfinding through a narrow passage,
-around staggered walls and during a vertical descent.
+around staggered walls and during a vertical descent. Selection tests cover
+rank ties, separation thresholds, changes of preference and wall proofs.

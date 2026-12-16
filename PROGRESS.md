@@ -47,7 +47,20 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   across 100 seeded random scenes reproduced their original outcomes.
 - A* samples a finite set of points. A missed path is inconclusive.
 
+## Step 5 complete — 16 December 2026
+
+- Added bidirectional route comparison, ranking, selection and proofs for
+  invalid endpoints, impossible distance limits and single blocking walls.
+- The shortest selected routes in A and B measure 10.071 m with 0.5 m
+  clearance. Ranking B by clearance recommends 18 m with 3 m clearance.
+  All routes from start to goal in C must cross the blocked plane at x = 5 m.
+- Fixed a floating-point error in the inclusive 1 mm ranking tie. All 101
+  tests passed. A separate sampled comparison confirmed pairwise separation
+  for both preferences on A and B.
+- Proofs are conservative. Failure to find a route cannot by itself prove
+  infeasibility. The agent will enforce the attempt budget.
+
 ## Next
 
-Step 5 checks geometric distinctness, ranks routes and proves infeasibility
-where justified. Agent tools, providers, CLI, logs and result files follow later.
+Step 6 exposes the navigation functions as tools and introduces agent state.
+Provider integration, CLI, logs and result files follow later.

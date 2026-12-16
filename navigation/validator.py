@@ -50,6 +50,17 @@ def check_obstacles(scene: Scene, points: Waypoints) -> tuple[float | None, bool
     return minimum, minimum + TOLERANCE_M >= scene.clearance
 
 
+def within_bounds(scene: Scene, point: Point) -> bool:
+    return all(
+        low - TOLERANCE_M <= value <= high + TOLERANCE_M
+        for value, low, high in zip(point, scene.bounds.min, scene.bounds.max)
+    )
+
+
+def within_altitude(scene: Scene, point: Point) -> bool:
+    return point[2] <= scene.max_altitude + TOLERANCE_M
+
+
 def validate_route(scene: Scene, waypoints: Sequence[Sequence[float]]) -> RouteValidation:
     """Measure a complete route or raise RouteInputError for malformed candidates."""
     try:
@@ -64,15 +75,10 @@ def validate_route(scene: Scene, waypoints: Sequence[Sequence[float]]) -> RouteV
 
     # Straight segments stay inside the bounds and below the altitude cap
     # whenever both endpoints do. Obstacles need the continuous check above.
-    bounds = scene.bounds
     checks = {
         "obstacle_clearance": clear,
-        "bounds": all(
-            low - TOLERANCE_M <= value <= high + TOLERANCE_M
-            for point in points
-            for value, low, high in zip(point, bounds.min, bounds.max)
-        ),
-        "altitude": all(point[2] <= scene.max_altitude + TOLERANCE_M for point in points),
+        "bounds": all(within_bounds(scene, point) for point in points),
+        "altitude": all(within_altitude(scene, point) for point in points),
         "distance": length <= scene.max_distance + TOLERANCE_M,
     }
     failed = tuple(name for name, passed in checks.items() if not passed)
