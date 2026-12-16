@@ -23,10 +23,9 @@ class ToolChooser(Protocol):
 
 def run_decision(
     model: ToolChooser, context: dict, tools: list[dict], execute: Callable[[ToolCall], Result],
-    log: RunLog = RunLog(),
+    log: RunLog = RunLog(), *, call: ToolCall | None = None,
 ) -> Result:
     """Share one retry limit across choosing, validating and executing a call."""
-    call = None
     retries = 0
     available = [tool["name"] for tool in tools]
     while True:
@@ -57,12 +56,15 @@ def run_decision(
                 time.sleep(delay)
 
 
-def run_turn(state: AgentState, model: ToolChooser, log: RunLog = RunLog()) -> AgentState:
-    """Ask for one decision. Completed requests need no further model calls."""
+def run_turn(
+    state: AgentState, model: ToolChooser, log: RunLog = RunLog(), *, call: ToolCall | None = None
+) -> AgentState:
+    """Run one model decision or a supplied check through the same retry budget."""
     if state.done:
         return state
     updated = run_decision(
-        model, state.context(), tool_definitions(state), lambda call: call_tool(state, call), log
+        model, state.context(), tool_definitions(state), lambda choice: call_tool(state, choice),
+        log, call=call,
     )
     log.planning_result(updated, state.attempts)
     return updated

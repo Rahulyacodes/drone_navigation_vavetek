@@ -196,13 +196,14 @@ def test_detour_first_keeps_an_unobstructed_shortest_path(invoke, tmp_path, empt
     assert result["routes"][0]["length_m"] == 8
 
 
-def test_failed_tool_keeps_attempts_and_previous_session(invoke, tmp_path, monkeypatch):
+@pytest.mark.parametrize("planning", [[DIRECT], [ASTAR, CHECK]], ids=["automatic", "model"])
+def test_failed_tool_keeps_attempts_and_previous_session(invoke, tmp_path, monkeypatch, planning):
     session = tmp_path / "session.json"
     invoke([interpret(), DETOUR], session=session)
     previous = session.read_bytes()
     broken = Mock(side_effect=RuntimeError("private failure"))
     monkeypatch.setattr("agent.tools.prove_infeasible", broken)
-    result = invoke([interpret(max_altitude=4), DIRECT, CHECK], session=session)
+    result = invoke([interpret(max_altitude=4), *planning], session=session)
     assert broken.call_count == 4 and result["attempts"] == 1
     assert result["error"]["code"] == "TOOL_FAILURE" and result["routes"] == []
     assert "private failure" not in json.dumps(result)
