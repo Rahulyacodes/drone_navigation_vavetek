@@ -69,7 +69,17 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   measured by the validator. All 112 tests passed. The recommendations for
   cases A and B remain unchanged.
 
+## Step 6 complete — 16 December 2026
+
+- Added per-request state, two validated navigation tools and a provider-neutral
+  interface for one model decision. No additional dependencies were required.
+- A test chooser reacted to a clearance rejection in A and found three distinct
+  routes on the next attempt. A separate test proved C blocked in zero attempts.
+- All 128 tests passed offline. Coverage includes invalid tool arguments,
+  preserving results across attempts, a simulated tool exception and the
+  12-attempt ceiling. A failed tool call currently propagates to the caller.
+
 ## Next
 
-Step 6 exposes the navigation functions as tools and introduces agent state.
-Provider integration, CLI, logs and result files follow later.
+Step 7 connects the decision loop to an OpenAI-compatible provider. Sessions,
+bounded failure retries, logging, CLI, output files and Ollama follow later.

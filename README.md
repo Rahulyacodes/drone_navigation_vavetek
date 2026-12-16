@@ -1,8 +1,8 @@
 # Autonomous 3D Navigation Agent
 
 The navigation engine loads scenes, checks feasibility, generates and validates
-candidate routes, and selects up to three alternatives. The agent and the
-command-line interface are pending.
+candidate routes, and selects up to three alternatives. The agent supports
+individual tool decisions offline. Live providers and the CLI are pending.
 
 ## Setup
 
@@ -150,6 +150,55 @@ can reuse those reports. A change to obstacles or limits requires revalidation.
   corners of the allowed crossing plane, including the altitude cap and
   tolerance. Multiple obstacles acting together may escape these checks.
   A return value of `None` means the checks were inconclusive.
+
+## Agent tools and request state
+
+```mermaid
+flowchart LR
+    S[Request and scene] --> A[Agent state]
+    A -->|Context and available tools| M[Tool chooser]
+    M -->|Name and arguments| T[Validate tool call]
+    T --> F[Check feasibility]
+    T --> G[Generate and validate routes]
+    F -->|Proof or inconclusive| A
+    G -->|Candidate reports| A
+```
+
+`agent/turn.py` runs one decision. The chooser receives a JSON-compatible
+summary and the available tool definitions. It returns a `ToolCall`. Python
+validates the arguments and runs only the named tool. The model cannot supply
+waypoints, approve a route, set counters or declare infeasibility.
+
+- `check_feasibility` accepts an empty object. It can run once per request
+  and consumes no planning attempts.
+- `generate_routes` accepts one strategy, `direct`, `detour` or `astar`.
+  Each completed batch counts once, even if empty. Python chooses the seed
+  from the number of prior attempts and ranks valid routes across batches.
+
+To inspect the feedback without a model, replay two example calls in Python.
+
+```python
+from agent.state import AgentState
+from agent.tools import ToolCall, call_tool
+from navigation.scene import load_scene
+
+scene = load_scene("datasets/case_a.json")
+state = AgentState("Find three routes and recommend the shortest.", scene)
+for strategy in ("direct", "detour"):
+    call = ToolCall(name="generate_routes", arguments={"strategy": strategy})
+    state = call_tool(state, call)
+    print(state.context()["history"][-1])
+print(state.attempts, len(state.selected))  # 2 3
+```
+
+Each call returns a new state. Full routes and validation results stay in
+Python. The next decision sees counts, failed checks and ranked metrics.
+Planning stops at three distinct routes, a proof of infeasibility or 12
+attempts. An exhausted budget alone cannot prove infeasibility.
+
+The offline chooser in `tests/test_agent_tools.py` uses the previous rejection
+to select a different strategy. The live decision loop, natural-language
+constraint updates, retry handling and cross-request sessions are pending.
 
 ## Offline tests
 
