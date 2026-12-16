@@ -10,10 +10,10 @@ from unittest.mock import Mock
 import pytest
 
 from agent.console import DEFAULT_SCENE, interact
+from agent.errors import TemporaryProviderError
 from agent.session import SessionError, load_session, save_session
 from agent.tools import ToolCall
 from navigation.scene import load_scene
-from providers import ProviderError
 
 
 def run_console(monkeypatch, path, commands, calls=()):
@@ -103,13 +103,16 @@ def test_local_edits_load_and_reset(monkeypatch, tmp_path):
 
 
 def test_failed_request_preserves_last_save(monkeypatch, tmp_path):
+    delays = []
+    monkeypatch.setattr("agent.turn.time.sleep", delays.append)
     path = tmp_path / "session.json"
     run_console(monkeypatch, path, ["/start 2 4 2"])
     previous = path.read_bytes()
     run_console(monkeypatch, path, ["Limit altitude to 4 m."], [
         ToolCall(name="interpret_request", arguments={"max_altitude": 4}),
-        ProviderError("HTTP 429"),
+        *(TemporaryProviderError("HTTP 429") for _ in range(4)),
     ])
+    assert delays == [1, 2, 4]
     assert path.read_bytes() == previous
 
 

@@ -7,6 +7,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
+from agent.errors import ToolExecutionError
 from agent.loop import run_agent
 from agent.state import MAX_ATTEMPTS, AgentState
 from agent.tools import ToolCall, ToolInputError, call_tool, tool_definitions
@@ -169,6 +170,7 @@ def test_tool_failure_does_not_record_a_completed_attempt(monkeypatch):
 
     monkeypatch.setattr("agent.tools.generate_routes", broken)
     state = new_state()
-    with pytest.raises(RuntimeError, match="simulated planner failure"):
+    with pytest.raises(ToolExecutionError, match="generate_routes") as error:
         call_tool(state, plan("direct"))
+    assert str(error.value.__cause__) == "simulated planner failure"
     assert state.attempts == 0

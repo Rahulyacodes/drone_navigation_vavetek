@@ -133,6 +133,9 @@ def test_live_check_entry_point_using_simulated_responses(endpoint, capsys):
 
 
 def test_timeout_becomes_a_provider_error(monkeypatch):
+    delays = []
+    monkeypatch.setattr("agent.turn.time.sleep", delays.append)
+
     def timeout(client):
         raise TimeoutError
 
@@ -140,11 +143,12 @@ def test_timeout_becomes_a_provider_error(monkeypatch):
     model = OpenAIProvider("offline-model", "https://example.invalid/v1", "offline-test-value")
     with pytest.raises(ProviderError, match="Could not reach"):
         run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, model)
+    assert delays == [1, 2, 4]
 
 
 def test_unknown_tool_cannot_replace_interpretation(endpoint):
     _, responses = endpoint
-    responses.append((200, reply("generate_routes", strategy="direct")))
+    responses.extend([(200, reply("generate_routes", strategy="direct"))] * 4)
     with pytest.raises(ToolInputError, match="interpret_request"):
         run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
 
@@ -155,7 +159,7 @@ def test_unknown_tool_cannot_replace_interpretation(endpoint):
 ])
 def test_unsafe_or_invalid_constraint_changes_are_rejected(endpoint, arguments):
     _, responses = endpoint
-    responses.append((200, reply("interpret_request", **arguments)))
+    responses.extend([(200, reply("interpret_request", **arguments))] * 4)
     with pytest.raises(ToolInputError):
         run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
 
@@ -167,18 +171,54 @@ def test_unsafe_or_invalid_constraint_changes_are_rejected(endpoint, arguments):
 ])
 def test_bad_model_output_is_rejected(endpoint, calls):
     _, responses = endpoint
-    responses.append((200, {"choices": [{"message": {"tool_calls": calls}}]}))
+    responses.extend([(200, {"choices": [{"message": {"tool_calls": calls}}]})] * 4)
     with pytest.raises(ProviderError, match="exactly one"):
         run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
 
 
-def test_upstream_errors_hide_credentials(endpoint):
-    _, responses = endpoint
-    responses.append((401, {"error": "offline-test-value"}))
+@pytest.mark.parametrize("status", [400, 401, 403, 404])
+def test_permanent_errors_hide_credentials_and_stop_immediately(endpoint, status):
+    requests, responses = endpoint
+    responses.append((status, {"error": "offline-test-value"}))
     model = configured_provider()
-    with pytest.raises(ProviderError, match="HTTP 401") as error:
+    with pytest.raises(ProviderError, match=f"HTTP {status}") as error:
         run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, model)
+    assert len(requests) == 1
     assert "offline-test-value" not in str(error.value) + repr(model)
+
+
+@pytest.mark.parametrize("statuses", [(429, 503, 408), (500, 502, 504)])
+def test_temporary_errors_resume_the_same_turn(endpoint, monkeypatch, caplog, statuses):
+    requests, responses = endpoint
+    delays = []
+    monkeypatch.setattr("agent.turn.time.sleep", delays.append)
+    responses.extend([
+        (200, reply("interpret_request", max_altitude=4)),
+        *((status, {"error": "private upstream message"}) for status in statuses),
+        (200, reply("generate_routes", strategy="detour")),
+    ])
+    state = run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
+    assert len(requests) == 5 and delays == [1, 2, 4]
+    assert all(body == requests[1][1] for _, body in requests[2:])
+    assert state.attempts == 1 and len(state.selected) == 3 and state.scene.max_altitude == 4
+    assert "private upstream message" not in caplog.text
+
+
+def test_model_can_correct_malformed_and_disallowed_calls(endpoint):
+    requests, responses = endpoint
+    responses.extend([
+        (200, {"choices": []}),
+        (200, reply("interpret_request", clearance=-1)),
+        (200, reply("interpret_request", max_altitude=4)),
+        (200, reply("approve_route")),
+        (200, reply("generate_routes", strategy="fly")),
+        (200, reply("generate_routes", strategy="detour")),
+    ])
+    state = run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
+    contexts = [json.loads(body["messages"][1]["content"]) for _, body in requests]
+    assert [i for i, c in enumerate(contexts) if "retry_feedback" in c] == [1, 2, 4, 5]
+    assert state.scene.max_altitude == 4 and state.scene.clearance == 0.5
+    assert state.attempts == 1 and len(state.selected) == 3
 
 
 def test_console_recovers_after_401_without_losing_scene(endpoint, monkeypatch, capsys):

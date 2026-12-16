@@ -282,7 +282,30 @@ For each planning decision, the model receives the updated context and picks
 one function. Python evaluates it and supplies fresh feedback for the next
 turn. At most 14 model calls are possible before retries, including one
 interpretation, one optional feasibility check and 12 planning attempts.
-Tool and provider errors currently propagate to the caller.
+
+### Failed calls and retries
+
+Each decision, including request interpretation, allows one initial call and
+up to three retries. Different failures within that decision share this limit.
+
+- Invalid arguments, an unavailable tool or malformed model output prompt
+  the model to make a corrected call.
+- A Python tool failure repeats the validated call with the same scene and
+  seed. This requires no extra model call.
+- Temporary network failures and HTTP 408, 429, 500, 502, 503 and 504 trigger
+  a delay of 1, 2 or 4 seconds according to the retry number. A rejected key
+  or invalid configuration stops the request immediately.
+
+If all retries fail, the error carries the number of completed planning
+attempts and the console keeps the previous session. A completed batch of
+invalid routes spends one planning attempt. Its validation feedback goes
+to the next decision, which has its own retry limit.
+
+Watch the simulated planner recover on its third retry without an API key.
+
+```sh
+.venv/bin/python -m pytest -q --log-cli-level=WARNING tests/test_retries.py -k third_retry
+```
 
 ### Optional live Case A test
 

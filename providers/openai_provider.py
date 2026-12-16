@@ -6,12 +6,9 @@ from dataclasses import dataclass, field
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from urllib.parse import urlsplit
 
+from agent.errors import ModelResponseError, ProviderError, TemporaryProviderError
 from agent.prompts import INTERPRET, PLAN
 from agent.tools import ToolCall
-
-
-class ProviderError(RuntimeError):
-    """A configuration, transport or model response error safe to report."""
 
 
 class AuthenticationError(ProviderError):
@@ -71,7 +68,7 @@ class OpenAIProvider:
             function = calls[0]["function"]
             return ToolCall(name=function["name"], arguments=json.loads(function["arguments"]))
         except (ValueError, TypeError, KeyError, IndexError):
-            raise ProviderError("Expected exactly one function call with JSON arguments") from None
+            raise ModelResponseError("Expected exactly one function call with JSON arguments") from None
 
     def _post(self, payload: dict) -> bytes:
         url = urlsplit(self.base_url)
@@ -84,11 +81,15 @@ class OpenAIProvider:
             response = connection.getresponse()
             if response.status == 401:
                 raise AuthenticationError("HTTP 401. The provider rejected the API key.")
+            if response.status in (408, 429, 500, 502, 503, 504):
+                raise TemporaryProviderError(f"Model endpoint returned HTTP {response.status}")
             if response.status != 200:
                 # An upstream response may echo credentials or the user's input.
                 raise ProviderError(f"Model endpoint returned HTTP {response.status}")
             return response.read()
-        except (OSError, HTTPException, ValueError):
-            raise ProviderError("Could not reach the model endpoint") from None
+        except (OSError, HTTPException):
+            raise TemporaryProviderError("Could not reach the model endpoint") from None
+        except ValueError:
+            raise ProviderError("Invalid model endpoint or request settings") from None
         finally:
             connection.close()

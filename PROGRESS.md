@@ -121,7 +121,17 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   the 4 m altitude cap persisted. Asking for the greatest gap changed the
   recommendation from 10.071 m with 0.5 m clearance to 18 m with 3 m clearance.
 
+## Step 8.2 — Bounded retries, 16 December 2026
+
+- Each model decision has up to three retries. Invalid calls get correction
+  feedback, temporary provider errors get a delay and failed Python tools
+  reuse the validated call. Completed planning attempts still cap at 12.
+- Verified recovery on the third retry in the terminal. All 205 tests and
+  6 subtests passed offline. The expanded checks simulate zero through four
+  failures in five scenarios across A, B and C, plus six temporary HTTP
+  statuses, mixed failures, rejected keys and session preservation.
+
 ## Next
 
-Step 8.2 covers bounded retries for failed tool calls, followed by logging.
+Step 8.3 covers structured execution logs.
 The CLI, output files and Ollama follow later.

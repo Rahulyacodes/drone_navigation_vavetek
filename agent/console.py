@@ -12,6 +12,7 @@ from navigation.scene import SceneInputError, load_scene
 from providers import ProviderError, configured_provider
 from providers.openai_provider import AuthenticationError, OpenAIProvider
 
+from .errors import ToolExecutionError
 from .loop import run_agent
 from .session import SessionError, load_session, save_session
 from .state import AgentState
@@ -171,7 +172,7 @@ def interact(path: Path, model: ToolChooser, session_path: Path | None = None) -
             print(exc)
             if _uses_groq(chooser.model):
                 print("Type /key to enter a valid Groq key without resetting your scene.")
-        except (SceneInputError, SessionError, ToolInputError, ProviderError) as exc:
+        except (SceneInputError, SessionError, ToolInputError, ToolExecutionError, ProviderError) as exc:
             print(f"Request failed. {exc}")
         except (EOFError, KeyboardInterrupt):
             print()

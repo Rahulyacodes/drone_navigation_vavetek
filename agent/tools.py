@@ -8,11 +8,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from navigation.feasibility import prove_infeasible
 from navigation.planner import Strategy, generate_routes
 
+from .errors import ToolExecutionError, ToolInputError
 from .state import AgentState, Attempt
-
-
-class ToolInputError(ValueError):
-    """The requested tool or its arguments are invalid for this turn."""
 
 
 class ToolCall(BaseModel):
@@ -76,4 +73,7 @@ def call_tool(state: AgentState, call: ToolCall) -> AgentState:
         error = exc.errors(include_input=False, include_url=False)[0]
         field = ".".join(map(str, error["loc"]))
         raise ToolInputError(f"{call.name}.{field}: {error['msg']}") from exc
-    return arguments.execute(state)
+    try:
+        return arguments.execute(state)
+    except (RuntimeError, OSError, ArithmeticError, ValueError) as exc:
+        raise ToolExecutionError(f"{call.name} failed during execution") from exc

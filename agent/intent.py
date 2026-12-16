@@ -7,8 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from navigation.models import Number, Preference, Scene
 from navigation.scene import load_scene
 
-from .tools import ToolInputError
-from .turn import ToolChooser
+from .tools import ToolCall, ToolInputError
+from .turn import ToolChooser, run_decision
 
 
 class ConstraintChanges(BaseModel):
@@ -30,8 +30,11 @@ def interpret_request(request: str, scene: Scene, scene_dir: Path, model: ToolCh
         "parameters": schema,
     }
     context = {"request": request, "scene": scene.model_dump(mode="json")}
-    call = model.choose_tool(context, [tool])
-    if call.name != tool["name"]:
+    return run_decision(model, context, [tool], lambda call: _apply_changes(call, scene, scene_dir))
+
+
+def _apply_changes(call: ToolCall, scene: Scene, scene_dir: Path) -> Scene:
+    if call.name != "interpret_request":
         raise ToolInputError("Expected interpret_request before planning")
     try:
         changes = ConstraintChanges.model_validate(call.arguments)

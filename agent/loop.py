@@ -4,6 +4,7 @@ from pathlib import Path
 
 from navigation.models import Scene
 
+from .errors import ProviderError, ToolExecutionError, ToolInputError
 from .intent import interpret_request
 from .state import AgentState
 from .turn import ToolChooser, run_turn
@@ -17,6 +18,11 @@ def run_agent(
     state = AgentState(request=request, scene=active)
     # Each successful turn spends one of 12 attempts or uses the one-off
     # feasibility check. The model cannot extend this budget.
-    while not state.done:
-        state = run_turn(state, model)
+    try:
+        while not state.done:
+            state = run_turn(state, model)
+    except (ProviderError, ToolExecutionError, ToolInputError) as exc:
+        # Preserve completed planning attempts for the caller's error result.
+        exc.attempts = state.attempts
+        raise
     return state

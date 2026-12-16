@@ -72,14 +72,14 @@ def test_failed_request_leaves_previous_scene_active(monkeypatch, capsys, tmp_pa
     model = Mock()
     model.choose_tool.side_effect = [
         ToolCall(name="interpret_request", arguments={"max_altitude": 4}),
-        ProviderError("Model endpoint returned HTTP 429"),
+        ProviderError("Model endpoint returned HTTP 403"),
         ToolCall(name="interpret_request", arguments={}),
         ToolCall(name="generate_routes", arguments={"strategy": "detour"}),
     ]
     interact(DEFAULT_SCENE, model)
     assert model.choose_tool.call_args_list[2].args[0]["scene"]["max_altitude"] == 9
     output = capsys.readouterr().out
-    assert "HTTP 429" in output and "Cannot read" in output
+    assert "HTTP 403" in output and "Cannot read" in output
     assert "Rank 1 (recommended)" in output
 
 
