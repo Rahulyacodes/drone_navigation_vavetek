@@ -13,6 +13,7 @@ from providers import ProviderError, configured_provider
 from providers.openai_provider import AuthenticationError, OpenAIProvider
 
 from .loop import run_agent
+from .session import SessionError, load_session, save_session
 from .state import AgentState
 from .tools import ToolCall, ToolInputError
 from .turn import ToolChooser
@@ -30,7 +31,7 @@ Local commands (no model call):
   /trace          Toggle model input and available tools
   /key            Replace the Groq key at a hidden prompt
   /help           Show commands
-  /quit           Exit without saving changes"""
+  /quit           Exit the console"""
 
 
 def _groq_provider(key: str | None = None) -> OpenAIProvider:
@@ -102,10 +103,17 @@ def _set_point(scene: Scene, field: str, coordinates: str) -> Scene:
         raise SceneInputError(f"Use /{field} X Y Z with three finite numbers") from None
 
 
-def interact(path: Path, model: ToolChooser) -> None:
+def interact(path: Path, model: ToolChooser, session_path: Path | None = None) -> None:
     scene = original = load_scene(path)
     chooser = ConsoleChooser(model)
     print(HELP)
+    if session_path is not None:
+        saved = load_session(session_path)
+        if saved is not None:
+            scene = saved
+            print(f"Resumed session {session_path}")
+        else:
+            print(f"New session. Changes will be saved to {session_path}")
     show_scene(scene)
     while True:
         try:
@@ -117,6 +125,7 @@ def interact(path: Path, model: ToolChooser) -> None:
                 continue
             if not request.startswith("/"):
                 state = run_agent(request, scene, path.parent, chooser)
+                save_session(session_path, state.scene)
                 scene = state.scene
                 show_result(state)
                 continue
@@ -140,23 +149,29 @@ def interact(path: Path, model: ToolChooser) -> None:
                     chooser.model = _groq_provider()
                     print("Groq key updated for this session. Enter your request again.")
                 continue
+            if command == "/scene":
+                show_scene(scene)
+                continue
+            new_path, new_original = path, original
             if command == "/load":
                 new_path = Path(argument.strip()).expanduser()
-                scene = original = load_scene(new_path)
-                path = new_path
+                updated = new_original = load_scene(new_path)
             elif command == "/reset":
-                scene = original
+                updated = original
             elif command in ("/start", "/goal"):
-                scene = _set_point(scene, command[1:], argument)
-            elif command != "/scene":
+                updated = _set_point(scene, command[1:], argument)
+            else:
                 print("Unknown command. Type /help for options.")
                 continue
+            # Keep the current scene and reset target if saving fails.
+            save_session(session_path, updated)
+            path, original, scene = new_path, new_original, updated
             show_scene(scene)
         except AuthenticationError as exc:
             print(exc)
             if _uses_groq(chooser.model):
                 print("Type /key to enter a valid Groq key without resetting your scene.")
-        except (SceneInputError, ToolInputError, ProviderError) as exc:
+        except (SceneInputError, SessionError, ToolInputError, ProviderError) as exc:
             print(f"Request failed. {exc}")
         except (EOFError, KeyboardInterrupt):
             print()
@@ -166,19 +181,20 @@ def interact(path: Path, model: ToolChooser) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scene", type=Path, default=DEFAULT_SCENE)
+    parser.add_argument("--session", type=Path, help="Save and resume scene settings in a JSON file")
     parser.add_argument("--groq", action="store_true", help="Use Groq with GPT-OSS 120B")
     args = parser.parse_args()
     if args.groq:
         model = _groq_provider(os.getenv("GROQ_API_KEY") or None)
     else:
         model = configured_provider()
-    interact(args.scene, model)
+    interact(args.scene, model, args.session)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (SceneInputError, ProviderError) as exc:
+    except (SceneInputError, SessionError, ProviderError) as exc:
         raise SystemExit(str(exc)) from None
     except (EOFError, KeyboardInterrupt):
         print()

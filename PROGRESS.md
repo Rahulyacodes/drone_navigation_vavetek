@@ -109,7 +109,19 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   custom coordinates survived, and verified that trace output omitted both
   keys. A live retry requires a valid Groq credential in the user's terminal.
 
+## Step 8.1 — Session persistence, 16 December 2026
+
+- Added optional `--session` support to the console. Python validates and
+  saves the active scene after completed requests and local edits. Planning
+  history and the attempt budget start fresh on each request.
+- All 169 tests and 6 subtests passed offline. Ten new tests cover the
+  assignment follow-ups with scripted model calls, restarts in separate
+  Python processes, local edits, invalid files and save failures.
+- Verified live with Groq after restarting the console. Case B obstacles and
+  the 4 m altitude cap persisted. Asking for the greatest gap changed the
+  recommendation from 10.071 m with 0.5 m clearance to 18 m with 3 m clearance.
+
 ## Next
 
-Step 8 covers session persistence, bounded failure retries and logging.
+Step 8.2 covers bounded retries for failed tool calls, followed by logging.
 The CLI, output files and Ollama follow later.

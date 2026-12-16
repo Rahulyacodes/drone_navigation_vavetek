@@ -3,7 +3,8 @@
 The navigation engine loads scenes, checks feasibility, generates and validates
 candidate routes, and selects up to three alternatives. The agent uses an
 OpenAI-compatible model to interpret a request and choose navigation tools.
-The submission CLI, session files and Ollama integration are pending.
+The console supports optional session files. The submission CLI and Ollama
+integration are pending.
 
 ## Setup
 
@@ -64,10 +65,36 @@ the input context and available tool names before each model call. Slash
 commands run locally. Use `/load datasets/case_c.json` to switch scenes,
 `/reset` to restore the last loaded file's original settings, or `/help` to
 list commands. Each successful request carries the active scene forward in
-memory. Exiting discards changes and leaves the input files intact.
+memory. By default, exiting discards changes. Input datasets stay intact.
 
 Pass `--scene path/to/scene.json` to start with another dataset. Omit
 `--groq` to use the provider configured in the shell as described below.
+
+### Resume a session
+
+Run this command twice to test a restart.
+
+```sh
+.venv/bin/python -m agent.console --groq --session session.json
+```
+
+1. On the first run, enter `Use case B obstacles and limit altitude to 4 m.`
+   After planning finishes, type `/quit`.
+2. On the second run, type `/scene`. Expect Case A with obstacles O1 and O2
+   and a 4 m altitude cap. Only the obstacles were imported from Case B.
+3. Enter `Now recommend the route with the greatest clearance.` The agent
+   plans again with both obstacles and the same altitude cap.
+
+The file stores the current scene, including coordinates, limits and preference.
+Each request starts with an empty route history and 12 planning attempts.
+API keys and prompts stay out of the file. Completed requests, including
+infeasible ones, and valid `/start`, `/goal`, `/load` and `/reset` commands
+save immediately. A failed request leaves the last save intact.
+
+An existing session takes precedence over the initial scene. The scene file
+given at startup (Case A by default) or the latest `/load` in this run sets
+the source for `/reset` and the folder for obstacle lookups. Use a separate
+session file for an independent run. Invalid session files are rejected.
 
 ## Load a scene
 
