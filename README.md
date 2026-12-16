@@ -4,7 +4,8 @@ The navigation engine loads scenes, checks feasibility, generates and validates
 candidate routes, and selects up to three alternatives. The agent uses an
 OpenAI-compatible model to interpret a request and choose navigation tools.
 The command-line interface and interactive console share the same agent
-and optional session files. Local Ollama support is pending.
+and optional session files. The local Ollama adapter can run the same
+agent loop through the [local agent check](#local-agent-check).
 
 ## Setup
 
@@ -306,7 +307,10 @@ validates the arguments and runs only the named tool. The model cannot supply
 waypoints, approve a route, set counters or declare infeasibility.
 
 - `check_feasibility` accepts an empty object. It can run once per request
-  and consumes no planning attempts.
+  and consumes no planning attempts. If the model skips this check and the
+  first batch returns no valid routes, Python runs it before another search.
+  The log records an `automatic_check` event. An inconclusive check returns
+  control to the model with the rejected batch in its history.
 - `generate_routes` accepts one strategy, `direct`, `detour` or `astar`.
   Each completed batch counts once, even if empty. Python chooses the seed
   from the number of prior attempts and ranks valid routes across batches.
@@ -341,9 +345,10 @@ For example, "Use case B obstacles" imports only the obstacles from
 `scene_dir/case_b.json`. All omitted fields keep their previous values.
 The caller can pass the returned state's scene to the next request.
 
-For each planning decision, the model receives the updated context and picks
+For each search decision, the model receives the updated context and picks
 one function. Python evaluates it and supplies fresh feedback for the next
-turn. At most 14 model calls are possible before retries, including one
+turn. The automatic feasibility check uses no model call. At most 14 model
+calls are possible before retries, including one
 interpretation, one optional feasibility check and 12 planning attempts.
 
 ### Failed calls and retries
@@ -436,6 +441,123 @@ directly. To use another compatible provider, set its base URL, supported
 model and matching key. Use HTTPS except for loopback testing. The live test
 prints the strategies, route metrics and `Case A passed.` on success. The
 model may choose different strategies on different runs.
+
+## Local agent check
+
+With Ollama running and `qwen3:4b` installed, run the following command
+from the project root. It needs no API key and downloads nothing.
+
+```sh
+.venv/bin/python -m tests.live_ollama_agent
+```
+
+The check starts from Case A with a 23 m distance limit. It asks for the
+greatest clearance, imports Case B obstacles with a 4 m altitude cap, then
+reduces the distance limit to 6 m. It checks retained settings and validates
+each result against the assignment schema. Expect three valid routes in each
+of the first two requests and a distance proof in the last one. The check
+creates execution logs and keeps the scene in memory. It leaves session and
+result files untouched.
+
+`providers/ollama_provider.py` sends the request to `/api/chat` with a JSON
+schema built from the currently available tools. Qwen chooses one tool and
+its arguments. Python checks the response and executes the tool through the
+same bounded retry loop used by the OpenAI-compatible adapter. Interpretation
+uses the current limits and preference. Planning receives the full scene and
+summaries of previous attempts.
+
+`OLLAMA_BASE_URL` defaults to `http://127.0.0.1:11434` and accepts local HTTP
+origins only. `OLLAMA_MODEL` defaults to `qwen3:4b`. The adapter uses a
+4,096-token context and a 256-token response limit. The evaluator CLI and
+console still use the OpenAI-compatible adapter at this stage.
+
+The local adapter filters repeated settings and unintended changes on common
+English follow-ups. For instance, a distance cap alone should preserve the
+ranking preference. For a clear single instruction such as "Cap travel at
+18 m", the JSON schema requires the corresponding field and value. An
+omitted or stale value triggers a bounded retry. For qualitative requests
+to stay far from obstacles, the schema can restrict the reply to a choice
+of ranking preference. Relative changes, combined requests and unfamiliar
+phrasing still depend on the model's interpretation.
+Use explicit measurements and case identifiers and check the applied settings.
+
+### Extended local tests
+
+Run the following command to exercise the installed Ollama model with 20 tests.
+
+```sh
+.venv/bin/python -m pytest -v --tb=short tests/live_ollama_robustness.py
+```
+
+One test saves and reloads a temporary session across five requests. It
+covers the assignment sequence, an impossible limit and recovery after the
+limit is relaxed. The other 19 tests run independently. They cover custom
+settings, a wall, invalid endpoints, boundary values, mixed and relative
+limits, typos, informal requests, Hindi, Hinglish and Spanish. Each test
+checks the expected scene and result schema, then checks the selected
+routes and ranking or the expected proof. Logs and sessions use pytest's
+temporary directories. Add `-k hindi` to rerun a single example.
+Add `--lf` to rerun the tests that failed in the previous run.
+
+These 24 requests can take several minutes on CPU. The default offline suite
+uses simulated replies to exercise the same checks. Only the explicit live
+command tests Qwen's interpretation and tool choices on these examples.
+
+## Optional local Qwen3 compatibility check
+
+With Ollama running on `127.0.0.1:11434` and `qwen3:4b` downloaded, run
+this standalone check from the project root. It uses no API key and leaves
+the navigation session, result files and execution logs untouched.
+
+```sh
+.venv/bin/python -m tests.live_ollama
+```
+
+To measure all four native decisions without switching to structured JSON,
+run the following command. It uses the installed `qwen3:4b` model and never
+downloads a model.
+
+```sh
+.venv/bin/python -m tests.live_ollama --native-only
+```
+
+For the prompt comparison, use the following command. It runs the same four
+native scenarios with shorter system instructions, shorter tool descriptions
+and a tool-call example for each task type. The observations, available tool
+names, parameter schemas and generation settings stay the same. It skips the
+structured JSON fallback. Compare its first-response score and times with
+the `--native-only` baseline.
+
+```sh
+.venv/bin/python -m tests.live_ollama --optimized
+```
+
+Native calls have a 512-token response limit, up from 256. The context stays
+at 4,096 tokens and the structured JSON comparison keeps its 256-token
+response limit. When a native call is missing, the probe reports whether
+the text includes tool tags or a known tool name. Text alone cannot pass.
+
+Four scenarios test the first model decision for a Case B update, a change of
+preference, an impossible distance limit and a rejected straight route. Python
+checks the arguments and verifies the effect of each decision. The last check
+accepts a detour or an A* path that produces a valid route.
+
+The default probe starts with native tools and Qwen's `/no_think` instruction. If
+Ollama returns no native call, the probe stops that mode early and runs a
+separate [structured output](https://docs.ollama.com/capabilities/structured-outputs)
+check from the first scenario. In this mode the model chooses a tool and its
+arguments in a JSON object constrained by the available tool schemas. Only
+complete decisions are executed. The output names the mode for each score.
+Exit code 0 requires four passing scenarios in the last mode tested. A JSON
+pass leaves the native failure visible.
+
+The output includes wall time per request, generation speed, load time, stop
+reason, token count and response field sizes. It omits raw thinking text.
+The final memory figures come from the [Ollama running models API](https://docs.ollama.com/api/ps).
+They describe the loaded model, not total system RAM usage. The check uses
+Ollama's [native chat API](https://docs.ollama.com/api/chat) with thinking and
+streaming disabled and a 4,096-token context. It does not enable Ollama in
+the evaluator CLI.
 
 ## Offline tests
 
