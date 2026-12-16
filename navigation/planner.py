@@ -28,9 +28,13 @@ def _upper_limits(scene: Scene) -> Point:
     return x, y, min(z, scene.max_altitude)
 
 
-def _detours(scene: Scene) -> Iterator[Waypoints]:
+def _detours(scene: Scene, *, first_attempt: bool) -> Iterator[Waypoints]:
     """Try passing each obstacle on either side, above, below or diagonally."""
     start, goal = scene.start, scene.goal
+    # A full first batch can end the search. Include clear line of sight
+    # alongside alternatives so the shortest path can compete on that turn.
+    if first_attempt and check_obstacles(scene, (start, goal))[1]:
+        yield start, goal
     axis = max(range(3), key=lambda i: abs(goal[i] - start[i]))
     u, v = (i for i in range(3) if i != axis)
     low, high = scene.bounds.min, _upper_limits(scene)
@@ -156,7 +160,7 @@ def generate_routes(
     if strategy == "direct" or scene.start == scene.goal:
         candidates = [(scene.start, scene.goal)]
     elif strategy == "detour":
-        candidates = _detours(scene)
+        candidates = _detours(scene, first_attempt=seed == 0)
     else:
         candidates = _astar(scene, seed)
     return tuple(validate_route(scene, path) for path in dict.fromkeys(candidates))

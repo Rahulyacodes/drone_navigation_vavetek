@@ -3,8 +3,8 @@
 The navigation engine loads scenes, checks feasibility, generates and validates
 candidate routes, and selects up to three alternatives. The agent uses an
 OpenAI-compatible model to interpret a request and choose navigation tools.
-The console supports optional session files. The submission CLI and Ollama
-integration are pending.
+The command-line interface and interactive console share the same agent
+and optional session files. Local Ollama support is pending.
 
 ## Setup
 
@@ -26,6 +26,67 @@ after creating the environment and whenever `requirements.txt` changes.
 ```sh
 python -m pip install -r requirements.txt
 ```
+
+## Evaluator command
+
+Configure the provider in the shell once. The OpenAI-compatible adapter
+uses `LLM_PROVIDER=openai`, `OPENAI_BASE_URL`, `OPENAI_MODEL` and
+`OPENAI_API_KEY`. See [.env.example](.env.example) for the defaults.
+The program reads environment variables directly and never prompts for a key.
+
+```sh
+python run.py --scene datasets/case_a.json --request "Find three routes and recommend the shortest." --out result.json
+```
+
+For Groq in Fish, this block supplies the configuration for one command only.
+The hidden prompt takes a Groq key. The adapter uses the OpenAI-compatible
+protocol to send the request to Groq.
+
+```fish
+begin
+    read -lxsP 'Groq API key: ' OPENAI_API_KEY
+    and env LLM_PROVIDER=openai \
+        OPENAI_BASE_URL=https://api.groq.com/openai/v1 \
+        OPENAI_MODEL=openai/gpt-oss-120b \
+        .venv/bin/python run.py --scene datasets/case_a.json \
+        --request "Find three routes and recommend the shortest." --out result.json
+end
+```
+
+Each invocation validates the result against [the official schema](schema/result.schema.json).
+Read the file's `status` to determine the outcome. Exit code 0 means a
+file was written, including an error result. An unusable output path returns
+a nonzero exit code. Keep the scene, session and output paths separate.
+
+| Status | Meaning |
+| --- | --- |
+| `ok` | Three distinct valid routes, ranked with the recommended route first |
+| `partial` | One or two distinct routes after 12 attempts |
+| `infeasible` | A geometric or constraint check proves that no valid route exists |
+| `not_found` | No valid route after 12 attempts and no proof |
+| `error` | Invalid input, an unrecovered model or tool failure, or a processing error |
+
+### Required run sequence
+
+With the environment configured, start with a **fresh** session path.
+The first three commands share the session. The last command uses Case C
+independently. The output directory is created automatically.
+
+```sh
+python run.py --scene datasets/case_a.json --request "Find three routes and recommend the shortest." --session evaluation-session.json --out results/result_A.json
+python run.py --scene datasets/case_a.json --request "Use case B obstacles and limit altitude to 4 m." --session evaluation-session.json --out results/result_B.json
+python run.py --scene datasets/case_a.json --request "Now find the route with the greatest clearance among the feasible routes." --session evaluation-session.json --out results/result_B_clearance.json
+python run.py --scene datasets/case_c.json --request "Find three routes and recommend the shortest." --out results/result_C.json
+```
+
+The B requests keep scene ID A because the user imports only the obstacles
+from the sibling file `case_b.json`. Check `constraints_applied.obstacle_ids`
+for both O1 and O2. A failed request leaves the previous session intact.
+
+The [saved Case A result](results/result_A.json) comes from a live Groq run.
+Recheck it and exercise the CLI offline with
+`python -m pytest -q tests/test_cli.py`. The tests use temporary files for new
+runs. The four evaluation commands above replace the specified output files.
 
 ## Try your own navigation requests
 
@@ -144,7 +205,9 @@ near edges and corners.
 Two edge cases affect interpretation. At zero clearance, contact with a surface
 is allowed and entering the interior fails. With no obstacles, the clearance
 check passes and the internal metric is `None`. The result schema requires a
-number, so the output convention for empty scenes is still open.
+number. For this case only, `min_clearance_m` reports the required clearance
+as a lower bound and `clearance_unbounded` is true. Ranking treats all those
+routes as tied on clearance.
 
 ## Generate candidate routes
 
@@ -166,7 +229,7 @@ rejected candidates so the caller can inspect the reasons before retrying.
 | Strategy | How it works |
 | --- | --- |
 | `direct` | Test the segment from start to goal. |
-| `detour` | Try bends in open space and turns around obstacle faces offset by the required clearance. Include wider paths near the scene boundaries. |
+| `detour` | Try bends in open space, turns around obstacle faces and wider paths near the scene boundaries. On the first attempt, include the straight route if it clears the obstacles. |
 | `astar` | Search for a multi-turn path between obstacle corners offset by the required clearance and sampled points in open space. |
 
 A* checks each proposed connection against the obstacles. It explores paths

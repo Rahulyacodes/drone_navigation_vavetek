@@ -14,6 +14,7 @@ from agent.tools import ToolInputError
 from navigation.scene import load_scene
 from providers import ProviderError, configured_provider
 from providers.openai_provider import OpenAIProvider
+from run import main as cli_main
 from tests.live_openai import main as live_check
 
 
@@ -51,6 +52,25 @@ def endpoint(monkeypatch):
     monkeypatch.setenv("OPENAI_MODEL", "offline-model")
     monkeypatch.setenv("OPENAI_API_KEY", "offline-test-value")
     return requests, responses
+
+
+def test_cli_writes_result_after_simulated_http_recovery(endpoint, tmp_path, monkeypatch):
+    requests, responses = endpoint
+    monkeypatch.setattr("agent.turn.time.sleep", lambda delay: None)
+    responses.extend([
+        (200, reply("interpret_request")),
+        (503, {"error": "upstream private details"}),
+        (200, reply("generate_routes", strategy="detour")),
+    ])
+    out = tmp_path / "out.json"
+    assert cli_main(["--scene", str(DATASETS / "case_a.json"), "--request", REQUEST,
+                     "--out", str(out)]) == 0
+    result = json.loads(out.read_text())
+    assert result["status"] == "ok" and result["attempts"] == 1 and len(requests) == 3
+    log, = (tmp_path / "logs").glob("*.jsonl")
+    assert any(json.loads(row)["event"] == "retry" for row in log.read_text().splitlines())
+    for private in ("upstream private details", "offline-test-value"):
+        assert private not in out.read_text() + log.read_text()
 
 
 def test_agent_sends_native_tool_calls_and_replans(endpoint):

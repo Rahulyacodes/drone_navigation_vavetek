@@ -1,13 +1,13 @@
 """Persist the active scene between requests, independently of the model."""
 
-from contextlib import suppress
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from navigation.models import Scene
+
+from .files import write_text_atomic
 
 
 class SessionError(ValueError):
@@ -38,15 +38,7 @@ def save_session(path: Path | None, scene: Scene) -> None:
     if path is None:
         return
     data = _SessionFile(version=1, scene=scene).model_dump_json(indent=2)
-    temporary = None
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-            temporary = Path(stream.name)
-            stream.write(data.encode("utf-8"))
-        temporary.replace(path)
+        write_text_atomic(path, data)
     except OSError as exc:
-        if temporary is not None:
-            with suppress(OSError):  # Keep the original write error if cleanup also fails.
-                temporary.unlink(missing_ok=True)
         raise SessionError(f"Cannot save session {path}: {exc.strerror}") from exc

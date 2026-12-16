@@ -141,7 +141,29 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   saved sample and a fresh replay matched apart from timestamps. Rechecked all
   18 validation outcomes and the three ranked metrics against the planner.
 
+## Step 9 — Evaluator CLI and JSON results, 16 December 2026
+
+- Added `run.py` with scene, request, output and optional session arguments.
+  The result builder checks all five statuses against the official schema.
+  An error result also has exit code 0 when the file is written.
+- All 228 tests and 6 subtests passed offline. Four separate processes ran
+  the documented A, B, B clearance and C sequence with simulated model
+  replies. The first three returned three valid routes each. Case C
+  returned a wall proof. Test outputs stayed in a temporary directory.
+- For obstacle-free scenes the numeric clearance is a lower bound, flagged
+  with `clearance_unbounded`. This convention is documented in the README.
+- Verified the live Groq CLI output and stored the original file as
+  `results/result_A.json`. Its 17 candidates matched a planner replay.
+  All three selected routes passed validation and pairwise separation checks.
+- Fixed a first-attempt detour issue that skipped the shortest path when the
+  straight segment was clear. Added tests for open scenes, blocked endpoints,
+  tighter clearance, saved results and session recovery.
+- All 237 tests and 6 subtests passed offline. An additional one-off check
+  ran 100 generated scenes with scripted model responses. All results passed
+  the schema. Independent segment distance checks covered 196 returned
+  routes, and the reported rejection reasons matched 499 rejected candidates.
+
 ## Next
 
-Step 9 covers the required command-line interface and result JSON files.
-Ollama and final submission checks follow later.
+Pending approval for local Ollama integration. The remaining live submission
+results and final checks follow later.

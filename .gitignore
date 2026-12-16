@@ -6,5 +6,6 @@ __pycache__/
 .env.*
 !.env.example
 /session.json
+/evaluation-session.json
 /result.json
 /logs/run-*.jsonl
