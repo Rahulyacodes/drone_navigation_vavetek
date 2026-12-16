@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent.console import main as console_main
 from agent.loop import run_agent
 from agent.tools import ToolInputError
 from navigation.scene import load_scene
@@ -178,6 +179,29 @@ def test_upstream_errors_hide_credentials(endpoint):
     with pytest.raises(ProviderError, match="HTTP 401") as error:
         run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, model)
     assert "offline-test-value" not in str(error.value) + repr(model)
+
+
+def test_console_recovers_after_401_without_losing_scene(endpoint, monkeypatch, capsys):
+    requests, responses = endpoint
+    responses.extend([
+        (401, {"error": "rejected-value"}),
+        (200, reply("interpret_request")),
+        (200, reply("generate_routes", strategy="detour")),
+    ])
+    monkeypatch.setattr("sys.argv", ["agent.console", "--groq"])
+    monkeypatch.setenv("GROQ_API_KEY", "rejected-value")
+    monkeypatch.setattr("agent.console.getpass", lambda prompt: " replacement-value ")
+    commands = iter(["/trace", "/start 2 5 2", REQUEST, "/key", REQUEST, "/quit"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(commands))
+    console_main()
+    assert len(requests) == 3
+    assert "Bearer rejected-value" in requests[0][0]
+    for headers, body in requests[1:]:
+        assert "Bearer replacement-value" in headers
+        assert json.loads(body["messages"][1]["content"])["scene"]["start"] == [2, 5, 2]
+    output = capsys.readouterr().out
+    assert "HTTP 401" in output and "Type /key" in output and "Rank 1" in output
+    assert "rejected-value" not in output and "replacement-value" not in output
 
 
 def test_configuration_is_explicit(monkeypatch):

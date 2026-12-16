@@ -9,6 +9,15 @@ from agent.tools import ToolCall
 from providers import ProviderError
 
 
+@pytest.mark.parametrize("bad_key", ["  ", "Bearer test-value", '"test-value"', "test-value\x1b"])
+def test_malformed_pastes_are_rejected_locally(monkeypatch, bad_key):
+    monkeypatch.setattr("sys.argv", ["agent.console", "--groq"])
+    monkeypatch.setenv("GROQ_API_KEY", bad_key)
+    with pytest.raises(ProviderError, match="Paste only") as error:
+        main()
+    assert "test-value" not in str(error.value)
+
+
 def type_commands(monkeypatch, *commands):
     inputs = iter((*commands, "/quit"))
     monkeypatch.setattr("builtins.input", lambda prompt: next(inputs))

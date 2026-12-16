@@ -101,6 +101,14 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   tests cover follow-ups, failed requests, scene edits and key handling.
   The live Case A result above used the separate fixed-request test.
 
+## Console authentication recovery
+
+- Added a hidden `/key` prompt for Groq sessions. HTTP 401 now explains how
+  to replace the key. Malformed pastes are rejected before a request.
+- Simulated a rejected key followed by a successful request, checked that
+  custom coordinates survived, and verified that trace output omitted both
+  keys. A live retry requires a valid Groq credential in the user's terminal.
+
 ## Next
 
 Step 8 covers session persistence, bounded failure retries and logging.

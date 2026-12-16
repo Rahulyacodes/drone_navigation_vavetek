@@ -14,6 +14,10 @@ class ProviderError(RuntimeError):
     """A configuration, transport or model response error safe to report."""
 
 
+class AuthenticationError(ProviderError):
+    """The endpoint rejected the credentials. Retrying the same key won't help."""
+
+
 @dataclass(frozen=True)
 class OpenAIProvider:
     model: str
@@ -78,6 +82,8 @@ class OpenAIProvider:
         try:
             connection.request("POST", path, body=json.dumps(payload).encode(), headers=headers)
             response = connection.getresponse()
+            if response.status == 401:
+                raise AuthenticationError("HTTP 401. The provider rejected the API key.")
             if response.status != 200:
                 # An upstream response may echo credentials or the user's input.
                 raise ProviderError(f"Model endpoint returned HTTP {response.status}")

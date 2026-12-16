@@ -36,6 +36,12 @@ used for the live Case A test. Enter your Groq key at the hidden prompt or set
 .venv/bin/python -m agent.console --groq
 ```
 
+If Groq returns HTTP 401, type `/key` alone. At the hidden prompt paste a
+valid key from the [Groq console](https://console.groq.com/keys), without
+quotes or a Bearer prefix. Then repeat the request. This replaces the key
+only for the running console and preserves the active scene. Never paste a
+key at `You>`. If you set `GROQ_API_KEY`, update it before your next session.
+
 The console starts with Case A. Type one line at a time at the `You>` prompt.
 Each natural-language request sends the current scene and request to the
 provider. Each model call shows the chosen tool and arguments. Python displays

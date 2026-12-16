@@ -10,7 +10,7 @@ from pathlib import Path
 from navigation.models import Scene
 from navigation.scene import SceneInputError, load_scene
 from providers import ProviderError, configured_provider
-from providers.openai_provider import OpenAIProvider
+from providers.openai_provider import AuthenticationError, OpenAIProvider
 
 from .loop import run_agent
 from .state import AgentState
@@ -19,6 +19,7 @@ from .turn import ToolChooser
 
 
 DEFAULT_SCENE = Path(__file__).resolve().parents[1] / "datasets" / "case_a.json"
+GROQ_URL = "https://api.groq.com/openai/v1"
 HELP = """Type a navigation request, for example: Find three routes and prefer the shortest.
 Local commands (no model call):
   /scene          Show the current constraints and obstacle coordinates
@@ -27,8 +28,22 @@ Local commands (no model call):
   /load PATH      Load another scene, e.g. /load datasets/case_c.json
   /reset          Restore the last loaded scene
   /trace          Toggle model input and available tools
+  /key            Replace the Groq key at a hidden prompt
   /help           Show commands
   /quit           Exit without saving changes"""
+
+
+def _groq_provider(key: str | None = None) -> OpenAIProvider:
+    if key is None:
+        key = getpass("Groq API key (hidden): ")
+    key = key.strip()
+    if not key or not key.isascii() or not key.isprintable() or any(c in key for c in " \"'"):
+        raise ProviderError("Paste only the Groq key, without quotes, spaces or a Bearer prefix.")
+    return OpenAIProvider("openai/gpt-oss-120b", GROQ_URL, key)
+
+
+def _uses_groq(model: ToolChooser) -> bool:
+    return isinstance(model, OpenAIProvider) and model.base_url.rstrip("/") == GROQ_URL
 
 
 @dataclass
@@ -97,6 +112,9 @@ def interact(path: Path, model: ToolChooser) -> None:
             request = input("\nYou> ").strip()
             if not request:
                 continue
+            if request.startswith("gsk_"):
+                print("Use /key by itself. Enter the key only at the hidden prompt.")
+                continue
             if not request.startswith("/"):
                 state = run_agent(request, scene, path.parent, chooser)
                 scene = state.scene
@@ -113,6 +131,15 @@ def interact(path: Path, model: ToolChooser) -> None:
                 chooser.trace = not chooser.trace
                 print("Trace on" if chooser.trace else "Trace off")
                 continue
+            if command == "/key":
+                if not _uses_groq(chooser.model):
+                    print("Key replacement is available only for Groq.")
+                elif argument:
+                    print("Type /key alone, then paste the key at the hidden prompt.")
+                else:
+                    chooser.model = _groq_provider()
+                    print("Groq key updated for this session. Enter your request again.")
+                continue
             if command == "/load":
                 new_path = Path(argument.strip()).expanduser()
                 scene = original = load_scene(new_path)
@@ -125,6 +152,10 @@ def interact(path: Path, model: ToolChooser) -> None:
                 print("Unknown command. Type /help for options.")
                 continue
             show_scene(scene)
+        except AuthenticationError as exc:
+            print(exc)
+            if _uses_groq(chooser.model):
+                print("Type /key to enter a valid Groq key without resetting your scene.")
         except (SceneInputError, ToolInputError, ProviderError) as exc:
             print(f"Request failed. {exc}")
         except (EOFError, KeyboardInterrupt):
@@ -138,10 +169,7 @@ def main() -> None:
     parser.add_argument("--groq", action="store_true", help="Use Groq with GPT-OSS 120B")
     args = parser.parse_args()
     if args.groq:
-        key = os.getenv("GROQ_API_KEY") or getpass("Groq API key (hidden): ")
-        if not key.strip():
-            raise SystemExit("A Groq API key is required.")
-        model = OpenAIProvider("openai/gpt-oss-120b", "https://api.groq.com/openai/v1", key.strip())
+        model = _groq_provider(os.getenv("GROQ_API_KEY") or None)
     else:
         model = configured_provider()
     interact(args.scene, model)
