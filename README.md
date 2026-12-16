@@ -307,6 +307,28 @@ Watch the simulated planner recover on its third retry without an API key.
 .venv/bin/python -m pytest -q --log-cli-level=WARNING tests/test_retries.py -k third_retry
 ```
 
+### Execution logs
+
+Each call to `run_agent` creates a separate `logs/run-<id>.jsonl` file.
+The console prints its path. Each line is one JSON event with a UTC timestamp.
+Follow the model calls, tool calls, validation results for each candidate,
+retries and final decision in order. The log omits prompts, API keys,
+coordinates, raw model replies and exception messages. If logging fails,
+the console reports the error and keeps the previous session.
+
+Inspect [the offline Case A sample](logs/sample_run.jsonl) or generate
+a fresh example without a key.
+
+```sh
+.venv/bin/python -m tests.sample_log
+```
+
+This example uses an offline chooser and deliberately fails the first
+planner call. The retry succeeds, but the straight route fails clearance.
+The next attempt uses a detour. Python validates all 17 candidates and
+selects three routes. The final count is two planning attempts and one retry.
+Git ignores individual run files. The sample is included for evaluation.
+
 ### Optional live Case A test
 
 The provider uses Python's built-in HTTP client and the

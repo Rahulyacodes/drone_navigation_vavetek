@@ -5,6 +5,7 @@ import time
 from typing import Callable, Protocol, TypeVar
 
 from .errors import ModelResponseError, TemporaryProviderError, ToolExecutionError, ToolInputError
+from .events import RunLog
 from .state import AgentState
 from .tools import ToolCall, call_tool, tool_definitions
 
@@ -21,20 +22,28 @@ class ToolChooser(Protocol):
 
 
 def run_decision(
-    model: ToolChooser, context: dict, tools: list[dict], execute: Callable[[ToolCall], Result]
+    model: ToolChooser, context: dict, tools: list[dict], execute: Callable[[ToolCall], Result],
+    log: RunLog = RunLog(),
 ) -> Result:
     """Share one retry limit across choosing, validating and executing a call."""
     call = None
     retries = 0
+    available = [tool["name"] for tool in tools]
     while True:
         try:
             if call is None:
+                log.emit("model_call", available_tools=available, retry=retries)
                 call = model.choose_tool(context, tools)
+            log.tool_call(call, available, retries)
             return execute(call)
         except (ToolInputError, ModelResponseError, TemporaryProviderError, ToolExecutionError) as exc:
             if retries >= MAX_RETRIES:
                 raise
             retries += 1
+            delay = 2 ** (retries - 1) if isinstance(exc, TemporaryProviderError) else 0
+            log.emit("retry", number=retries, limit=MAX_RETRIES, cause=type(exc).__name__,
+                     repeat="tool" if isinstance(exc, ToolExecutionError) else "model",
+                     delay_seconds=delay)
             if isinstance(exc, (ToolInputError, ModelResponseError)):
                 # Never pass raw model output or exception text back into the prompt.
                 call = None
@@ -44,14 +53,16 @@ def run_decision(
                 # On an execution failure, reuse the validated choice and the same state.
                 reason = str(exc)
             logger.warning("Retry %d/%d. %s", retries, MAX_RETRIES, reason)
-            if isinstance(exc, TemporaryProviderError):
-                time.sleep(2 ** (retries - 1))
+            if delay:
+                time.sleep(delay)
 
 
-def run_turn(state: AgentState, model: ToolChooser) -> AgentState:
+def run_turn(state: AgentState, model: ToolChooser, log: RunLog = RunLog()) -> AgentState:
     """Ask for one decision. Completed requests need no further model calls."""
     if state.done:
         return state
-    return run_decision(
-        model, state.context(), tool_definitions(state), lambda call: call_tool(state, call)
+    updated = run_decision(
+        model, state.context(), tool_definitions(state), lambda call: call_tool(state, call), log
     )
+    log.planning_result(updated, state.attempts)
+    return updated

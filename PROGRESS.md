@@ -131,7 +131,17 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   failures in five scenarios across A, B and C, plus six temporary HTTP
   statuses, mixed failures, rejected keys and session preservation.
 
+## Step 8.3 — Structured execution logs, 16 December 2026
+
+- Added a JSON Lines file per request with tool calls, retries, individual
+  validation outcomes and the final decision. The console displays its path.
+- Generated `logs/sample_run.jsonl` with an offline chooser and one simulated
+  failure. A second run reproduced all 34 events apart from timestamps.
+- All 212 tests and 6 subtests passed offline. The console-generated example,
+  saved sample and a fresh replay matched apart from timestamps. Rechecked all
+  18 validation outcomes and the three ranked metrics against the planner.
+
 ## Next
 
-Step 8.3 covers structured execution logs.
-The CLI, output files and Ollama follow later.
+Step 9 covers the required command-line interface and result JSON files.
+Ollama and final submission checks follow later.

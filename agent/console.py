@@ -13,6 +13,7 @@ from providers import ProviderError, configured_provider
 from providers.openai_provider import AuthenticationError, OpenAIProvider
 
 from .errors import ToolExecutionError
+from .events import LogError, new_log_path
 from .loop import run_agent
 from .session import SessionError, load_session, save_session
 from .state import AgentState
@@ -125,7 +126,9 @@ def interact(path: Path, model: ToolChooser, session_path: Path | None = None) -
                 print("Use /key by itself. Enter the key only at the hidden prompt.")
                 continue
             if not request.startswith("/"):
-                state = run_agent(request, scene, path.parent, chooser)
+                log_path = new_log_path()
+                print(f"Execution log: {log_path}")
+                state = run_agent(request, scene, path.parent, chooser, log_path=log_path)
                 save_session(session_path, state.scene)
                 scene = state.scene
                 show_result(state)
@@ -172,7 +175,8 @@ def interact(path: Path, model: ToolChooser, session_path: Path | None = None) -
             print(exc)
             if _uses_groq(chooser.model):
                 print("Type /key to enter a valid Groq key without resetting your scene.")
-        except (SceneInputError, SessionError, ToolInputError, ToolExecutionError, ProviderError) as exc:
+        except (SceneInputError, SessionError, ToolInputError, ToolExecutionError,
+                ProviderError, LogError) as exc:
             print(f"Request failed. {exc}")
         except (EOFError, KeyboardInterrupt):
             print()

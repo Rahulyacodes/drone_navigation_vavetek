@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from agent.errors import ToolExecutionError
+from agent.events import LogError
 from agent.loop import run_agent
 from agent.tools import ToolInputError
 from navigation.scene import SceneInputError, load_scene
@@ -29,5 +30,5 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except (ProviderError, ToolInputError, ToolExecutionError, SceneInputError) as exc:
+    except (ProviderError, ToolInputError, ToolExecutionError, SceneInputError, LogError) as exc:
         raise SystemExit(str(exc)) from None

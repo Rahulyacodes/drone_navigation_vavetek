@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from navigation.models import Number, Preference, Scene
 from navigation.scene import load_scene
 
+from .events import RunLog
 from .tools import ToolCall, ToolInputError
 from .turn import ToolChooser, run_decision
 
@@ -21,7 +22,9 @@ class ConstraintChanges(BaseModel):
     obstacle_case: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]+$")
 
 
-def interpret_request(request: str, scene: Scene, scene_dir: Path, model: ToolChooser) -> Scene:
+def interpret_request(
+    request: str, scene: Scene, scene_dir: Path, model: ToolChooser, log: RunLog = RunLog()
+) -> Scene:
     """Apply only requested fields. Load obstacle coordinates from a sibling dataset."""
     schema = ConstraintChanges.model_json_schema()
     tool = {
@@ -30,7 +33,15 @@ def interpret_request(request: str, scene: Scene, scene_dir: Path, model: ToolCh
         "parameters": schema,
     }
     context = {"request": request, "scene": scene.model_dump(mode="json")}
-    return run_decision(model, context, [tool], lambda call: _apply_changes(call, scene, scene_dir))
+    active = run_decision(
+        model, context, [tool], lambda call: _apply_changes(call, scene, scene_dir), log
+    )
+    log.emit(
+        "tool_result", tool="interpret_request", preference=active.preference,
+        max_altitude=active.max_altitude, max_distance=active.max_distance,
+        clearance=active.clearance, obstacles=len(active.obstacles),
+    )
+    return active
 
 
 def _apply_changes(call: ToolCall, scene: Scene, scene_dir: Path) -> Scene:
