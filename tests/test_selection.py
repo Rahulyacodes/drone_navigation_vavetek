@@ -1,9 +1,11 @@
-from itertools import combinations
+from itertools import combinations, permutations
+from math import sqrt
 from pathlib import Path
 
 import pytest
 
 from navigation.distinctness import are_distinct
+from navigation.models import Scene
 from navigation.planner import generate_routes
 from navigation.ranking import rank_routes, select_routes
 from navigation.scene import load_scene
@@ -49,6 +51,66 @@ def test_clearance_tie_prefers_shorter_path(smaller, larger):
     short = RouteValidation(DIRECT, 10, smaller, ())
     long = RouteValidation((START, (5, 1, 0), GOAL), 11, larger, ())
     assert rank_routes([long, short], "clearance") == [short, long]
+
+
+@pytest.mark.parametrize("preference", ["shortest", "clearance"])
+@pytest.mark.parametrize("difference, tied", [(0.0009, True), (0.001, True), (0.0011, False)])
+def test_only_primary_metric_gets_a_tolerance(preference, difference, tied):
+    # The secondary winner has more waypoints and only a 0.1 mm advantage.
+    if preference == "shortest":
+        primary, secondary = (10, 1), (10 + difference, 1.0001)
+    else:
+        primary, secondary = (10, 1), (9.9999, 1 - difference)
+    a = RouteValidation(DIRECT, *primary, ())
+    b = RouteValidation((START, (5, 2, 0), GOAL), *secondary, ())
+    expected = [b, a] if tied else [a, b]
+    assert rank_routes([a, b], preference) == expected
+    assert rank_routes([b, a], preference) == expected
+
+
+@pytest.mark.parametrize("preference", ["shortest", "clearance"])
+def test_waypoint_count_precedes_numeric_lexicographic_order(preference):
+    fewer = RouteValidation((START, (5, 9, 0), GOAL), 20, 2, ())
+    early = RouteValidation((START, (2, 1, 0), (4, 2, 2), GOAL), 20, 2, ())
+    late = RouteValidation((START, (2, 1, 0), (4, 2, 10), GOAL), 20, 2, ())
+    for order in permutations([fewer, early, late]):
+        assert rank_routes(order, preference) == [fewer, early, late]
+
+
+@pytest.mark.parametrize("preference", ["shortest", "clearance"])
+def test_tie_window_moves_when_a_rank_is_assigned(preference):
+    # A beats B. Once A is ranked, C ties B on primary and wins on secondary.
+    metrics = (
+        [(10, 3), (10.0008, 1), (10.0016, 2)]
+        if preference == "shortest" else
+        [(10, 3), (12, 2.9992), (11, 2.9984)]
+    )
+    a, b, c = [
+        RouteValidation((START, (5, y, 0), GOAL), length, gap, ())
+        for y, (length, gap) in zip((0, 3, -3), metrics)
+    ]
+    for order in permutations([a, b, c]):
+        assert rank_routes(order, preference) == [a, c, b]
+
+
+def test_removed_near_duplicate_cannot_change_recommended_route():
+    scene = Scene(
+        id="ties", bounds={"min": [0, -5, 0], "max": [8, 5, 2]},
+        start=[0, 0, 1], goal=[8, 0, 1], max_altitude=2, max_distance=15, clearance=0.5,
+        obstacles=[{"id": "box", "min": [3.95, 1, 0], "max": [4.05, 1.5, 2]}],
+    )
+
+    def detour(length, side):
+        # Two equal segments with 4 m of horizontal travel each.
+        y = side * sqrt((length / 2) ** 2 - 4 ** 2)
+        return validate_route(scene, [scene.start, (4, y, 1), scene.goal])
+
+    a, b, c = detour(10, 1), detour(10.0008, 1), detour(10.0016, -1)
+    assert all(route.valid for route in (a, b, c))
+    assert a.min_clearance_m < b.min_clearance_m < c.min_clearance_m
+    assert not are_distinct(a.waypoints, b.waypoints)
+    assert select_routes([a, b, c], "shortest") == (c, b)
+    assert select_routes([c, b], "shortest") == (c, b)
 
 
 def test_skip_failed_and_duplicate_candidates_and_handle_partial_results():

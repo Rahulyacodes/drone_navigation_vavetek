@@ -60,6 +60,15 @@ terminal succeeded in the shared virtual environment. Tests run offline.
 - Proofs are conservative. Failure to find a route cannot by itself prove
   infeasibility. The agent will enforce the attempt budget.
 
+## Step 5 ranking review
+
+- Verified the tie-breakers against section 4 of the PDF and DOCX.
+  Recalculate the 1 mm threshold after each rank and re-rank the distinct
+  routes after filtering. This fixes overlapping ties and near-duplicate removal.
+- Added 11 test cases for both preferences, including a three-route example
+  measured by the validator. All 112 tests passed. The recommendations for
+  cases A and B remain unchanged.
+
 ## Next
 
 Step 6 exposes the navigation functions as tools and introduces agent state.

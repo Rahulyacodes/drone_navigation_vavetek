@@ -135,13 +135,15 @@ can reuse those reports. A change to obstacles or limits requires revalidation.
 - **Distinctness.** Sample each segment every 0.02 m, including its endpoints.
   Check both directions. A sample must be at least 1.5 m from the entire other
   path, measured to the nearest point on any segment.
-- **Ranking.** Prefer shorter length or greater clearance as requested. A tie
-  group includes primary values within 0.001 m of the best remaining value.
-  Resolve ties by the other metric, fewer waypoints, then lexicographic waypoint
-  order. Decimal comparison keeps the 1 mm boundary inclusive.
+- **Ranking.** For each rank, compare candidates within 0.001 m (inclusive)
+  of the best remaining primary value. For shortest, greater clearance wins
+  the tie. For clearance, shorter length wins. Apply the tolerance only to
+  the primary metric. If still tied, prefer fewer waypoints, then compare
+  numeric coordinates in order from the first waypoint to the last.
 - **Selection.** Exclude invalid routes and choose the highest-ranked mutually
   distinct triple. If no triple exists among the candidates, return the best
-  pair, one route or an empty tuple. The first returned route is recommended.
+  pair, one route or an empty tuple. Re-rank the selected routes so discarded
+  candidates cannot affect tie-breaking. Recommend the first returned route.
 - **Infeasibility.** A proof requires an invalid endpoint, a straight-line
   distance exceeding the budget, or a single obstacle blocking an entire
   cross-section between start and goal. The wall test checks the furthest
