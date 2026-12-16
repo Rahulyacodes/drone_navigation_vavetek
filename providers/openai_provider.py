@@ -1,0 +1,88 @@
+"""OpenAI-compatible Chat Completions tool calls using Python's HTTP client."""
+
+import json
+import os
+from dataclasses import dataclass, field
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from urllib.parse import urlsplit
+
+from agent.prompts import INTERPRET, PLAN
+from agent.tools import ToolCall
+
+
+class ProviderError(RuntimeError):
+    """A configuration, transport or model response error safe to report."""
+
+
+@dataclass(frozen=True)
+class OpenAIProvider:
+    model: str
+    base_url: str
+    api_key: str = field(repr=False)
+
+    @classmethod
+    def from_env(cls) -> "OpenAIProvider":
+        return cls(
+            model=os.getenv("OPENAI_MODEL", "gpt-5.4-mini").strip(),
+            base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").strip(),
+            api_key=os.getenv("OPENAI_API_KEY", "").strip(),
+        )
+
+    def __post_init__(self) -> None:
+        if not self.api_key:
+            raise ProviderError("Set OPENAI_API_KEY in the environment")
+        if not self.model:
+            raise ProviderError("OPENAI_MODEL cannot be empty")
+        try:
+            url = urlsplit(self.base_url)
+            local = url.hostname in {"localhost", "127.0.0.1", "::1"}
+            secure = url.scheme == "https" or (local and url.scheme == "http")
+            if not secure or not url.hostname or url.username is not None or url.query or url.fragment:
+                raise ValueError
+            if url.port == 0:
+                raise ValueError
+        except ValueError:
+            raise ProviderError("Invalid OPENAI_BASE_URL. Use HTTPS or local HTTP.") from None
+
+    def choose_tool(self, context: dict, tools: list[dict]) -> ToolCall:
+        if not tools:
+            raise ProviderError("No tools available")
+        prompt = INTERPRET if tools[0]["name"] == "interpret_request" else PLAN
+        payload = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": json.dumps(context, separators=(",", ":"))},
+            ],
+            "tools": [{"type": "function", "function": tool} for tool in tools],
+            "tool_choice": "required",
+            "parallel_tool_calls": False,
+        }
+        raw = self._post(payload)
+        try:
+            message = json.loads(raw)["choices"][0]["message"]
+            calls = message["tool_calls"]
+            if len(calls) != 1 or calls[0]["type"] != "function":
+                raise ValueError
+            function = calls[0]["function"]
+            return ToolCall(name=function["name"], arguments=json.loads(function["arguments"]))
+        except (ValueError, TypeError, KeyError, IndexError):
+            raise ProviderError("Expected exactly one function call with JSON arguments") from None
+
+    def _post(self, payload: dict) -> bytes:
+        url = urlsplit(self.base_url)
+        client = HTTPSConnection if url.scheme == "https" else HTTPConnection
+        connection = client(url.hostname, url.port, timeout=45)
+        path = url.path.rstrip("/") + "/chat/completions"
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        try:
+            connection.request("POST", path, body=json.dumps(payload).encode(), headers=headers)
+            response = connection.getresponse()
+            if response.status != 200:
+                # An upstream response may echo credentials or the user's input.
+                raise ProviderError(f"Model endpoint returned HTTP {response.status}")
+            return response.read()
+        except (OSError, HTTPException, ValueError):
+            raise ProviderError("Could not reach the model endpoint") from None
+        finally:
+            connection.close()

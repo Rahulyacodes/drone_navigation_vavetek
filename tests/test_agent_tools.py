@@ -7,6 +7,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
+from agent.loop import run_agent
 from agent.state import MAX_ATTEMPTS, AgentState
 from agent.tools import ToolCall, ToolInputError, call_tool, tool_definitions
 from agent.turn import run_turn
@@ -34,12 +35,21 @@ class FeedbackStub:
 
     def choose_tool(self, context, tools):
         assert context["request"] == REQUEST
+        if tools[0]["name"] == "interpret_request":
+            return ToolCall(name="interpret_request", arguments={"preference": "shortest"})
         assert "generate_routes" in {tool["name"] for tool in tools}
         history = context["history"]
         blocked = history and "obstacle_clearance" in history[-1]["failed_checks"]
         strategy = "detour" if blocked else "direct"
         self.calls.append(strategy)
         return plan(strategy)
+
+
+def test_full_loop_uses_feedback_to_change_strategy():
+    model = FeedbackStub()
+    state = run_agent(REQUEST, new_state().scene, DATASETS, model)
+    assert state.done and len(state.selected) == 3
+    assert model.calls == ["direct", "detour"]
 
 
 def test_model_observes_a_rejection_and_replans():

@@ -1,8 +1,9 @@
 # Autonomous 3D Navigation Agent
 
 The navigation engine loads scenes, checks feasibility, generates and validates
-candidate routes, and selects up to three alternatives. The agent supports
-individual tool decisions offline. Live providers and the CLI are pending.
+candidate routes, and selects up to three alternatives. The agent uses an
+OpenAI-compatible model to interpret a request and choose navigation tools.
+The submission CLI, session files and Ollama integration are pending.
 
 ## Setup
 
@@ -155,13 +156,15 @@ can reuse those reports. A change to obstacles or limits requires revalidation.
 
 ```mermaid
 flowchart LR
-    S[Request and scene] --> A[Agent state]
+    S[Request and scene] --> I[Extract and validate constraint changes]
+    I --> A[Agent state]
     A -->|Context and available tools| M[Tool chooser]
     M -->|Name and arguments| T[Validate tool call]
     T --> F[Check feasibility]
     T --> G[Generate and validate routes]
     F -->|Proof or inconclusive| A
     G -->|Candidate reports| A
+    A -->|Three routes, proof or budget reached| R[Return final state]
 ```
 
 `agent/turn.py` runs one decision. The chooser receives a JSON-compatible
@@ -196,9 +199,47 @@ Python. The next decision sees counts, failed checks and ranked metrics.
 Planning stops at three distinct routes, a proof of infeasibility or 12
 attempts. An exhausted budget alone cannot prove infeasibility.
 
-The offline chooser in `tests/test_agent_tools.py` uses the previous rejection
-to select a different strategy. The live decision loop, natural-language
-constraint updates, retry handling and cross-request sessions are pending.
+## OpenAI-compatible decision loop
+
+`agent.loop.run_agent(request, scene, scene_dir, model)` first asks the model
+to extract requested changes to the preference, altitude, distance, clearance
+or obstacle case. Python validates the fields before constructing a new scene.
+For example, "Use case B obstacles" imports only the obstacles from
+`scene_dir/case_b.json`. All omitted fields keep their previous values.
+The caller can pass the returned state's scene to the next request.
+
+For each planning decision, the model receives the updated context and picks
+one function. Python evaluates it and supplies fresh feedback for the next
+turn. At most 14 model calls are possible before retries, including one
+interpretation, one optional feasibility check and 12 planning attempts.
+Tool and provider errors currently propagate to the caller.
+
+### Optional live Case A test
+
+The provider uses Python's built-in HTTP client and the
+[Chat Completions function calling interface](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/).
+The endpoint must accept required tool selection and disabled parallel calls.
+The live test sends the request, scene and planning summaries to the configured
+provider. API usage may incur charges. See the
+[OpenAI quickstart](https://developers.openai.com/api/docs/quickstart) for API key setup.
+
+Run from the project root in Fish. The prompt hides the key. Keep credentials
+outside the project directory and never include them in test output or logs.
+
+```fish
+set -gx LLM_PROVIDER openai
+set -gx OPENAI_BASE_URL https://api.openai.com/v1
+set -gx OPENAI_MODEL gpt-5.4-mini
+read -sxP 'OpenAI API key: ' OPENAI_API_KEY
+.venv/bin/python -m tests.live_openai
+set -e OPENAI_API_KEY
+```
+
+`.env.example` documents the defaults. Python reads the shell environment
+directly. To use another compatible provider, set its base URL, supported
+model and matching key. Use HTTPS except for loopback testing. The live test
+prints the strategies, route metrics and `Case A passed.` on success. The
+model may choose different strategies on different runs.
 
 ## Offline tests
 
@@ -211,3 +252,6 @@ limits and tolerances. They compare measured metrics with the Case A example,
 check the result schema and exercise pathfinding through a narrow passage,
 around staggered walls and during a vertical descent. Selection tests cover
 rank ties, separation thresholds, changes of preference and wall proofs.
+Agent tests use a feedback-driven stub and simulated HTTP responses to check
+the decision loop, tool format, malformed responses, timeouts and attempt limit.
+They require no API key or network access.

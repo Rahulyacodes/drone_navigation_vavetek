@@ -79,7 +79,17 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   preserving results across attempts, a simulated tool exception and the
   12-attempt ceiling. A failed tool call currently propagates to the caller.
 
+## Step 7 implemented — 16 December 2026
+
+- Added an OpenAI-compatible Chat Completions provider, request interpretation
+  and an autonomous planning loop. Python validates the requested changes and
+  evaluates tool calls. No additional package installation was required.
+- All 148 tests passed offline, including the full feedback loop, preservation
+  of unchanged constraints, simulated HTTP errors and the planning budget.
+- Live verification remains pending. The development shell has no API key or
+  network access. The opt-in command is `python -m tests.live_openai`.
+
 ## Next
 
-Step 7 connects the decision loop to an OpenAI-compatible provider. Sessions,
-bounded failure retries, logging, CLI, output files and Ollama follow later.
+Verify a live Case A run. Step 8 covers session persistence, bounded failure
+retries and logging. The CLI, output files and Ollama follow later.

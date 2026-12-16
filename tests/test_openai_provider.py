@@ -1,0 +1,192 @@
+"""Exercise the real HTTP client and agent against in-memory response bytes."""
+
+import io
+import json
+from http.client import HTTPSConnection
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from agent.loop import run_agent
+from agent.tools import ToolInputError
+from navigation.scene import load_scene
+from providers import ProviderError, configured_provider
+from providers.openai_provider import OpenAIProvider
+from tests.live_openai import main as live_check
+
+
+DATASETS = Path(__file__).resolve().parents[1] / "datasets"
+REQUEST = "Find three routes and recommend the shortest."
+
+
+def reply(name, **arguments):
+    function = {"name": name, "arguments": json.dumps(arguments)}
+    call = {"id": "call_1", "type": "function", "function": function}
+    return {"choices": [{"message": {"role": "assistant", "tool_calls": [call]}}]}
+
+
+@pytest.fixture
+def endpoint(monkeypatch):
+    """Replace only the socket, so headers, body and HTTP parsing run normally."""
+    requests, responses = [], []
+
+    def connect(client):
+        wire = bytearray()
+
+        def respond(mode):
+            head, body = bytes(wire).split(b"\r\n\r\n", 1)
+            requests.append((head.decode(), json.loads(body)))
+            status, data = responses.pop(0)
+            raw = json.dumps(data).encode()
+            headers = f"HTTP/1.1 {status} Test\r\nContent-Length: {len(raw)}\r\n\r\n"
+            return io.BytesIO(headers.encode() + raw)
+
+        client.sock = SimpleNamespace(sendall=wire.extend, makefile=respond, close=lambda: None)
+
+    monkeypatch.setattr(HTTPSConnection, "connect", connect)
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.invalid/custom/v1/")
+    monkeypatch.setenv("OPENAI_MODEL", "offline-model")
+    monkeypatch.setenv("OPENAI_API_KEY", "offline-test-value")
+    return requests, responses
+
+
+def test_agent_sends_native_tool_calls_and_replans(endpoint):
+    requests, responses = endpoint
+    responses.extend([
+        (200, reply("interpret_request", preference="shortest")),
+        (200, reply("generate_routes", strategy="direct")),
+        (200, reply("generate_routes", strategy="detour")),
+    ])
+    state = run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
+    assert state.attempts == 2 and len(state.selected) == 3
+    assert len(requests) == 3
+    for headers, payload in requests:
+        assert headers.startswith("POST /custom/v1/chat/completions HTTP/1.1")
+        assert "Authorization: Bearer offline-test-value" in headers
+        assert "offline-test-value" not in json.dumps(payload)
+        assert payload["model"] == "offline-model"
+        assert payload["tool_choice"] == "required"
+        assert payload["parallel_tool_calls"] is False
+        assert payload["messages"][0]["role"] == "system"
+        assert all(tool["type"] == "function" for tool in payload["tools"])
+    assert requests[0][1]["tools"][0]["function"]["name"] == "interpret_request"
+    assert {t["function"]["name"] for t in requests[1][1]["tools"]} == {
+        "check_feasibility", "generate_routes",
+    }
+    feedback = json.loads(requests[2][1]["messages"][1]["content"])
+    assert feedback["history"][0]["failed_checks"] == {"obstacle_clearance": 1}
+    assert feedback["attempts_remaining"] == 11
+
+
+def test_obstacle_update_then_change_preference(endpoint):
+    _, responses = endpoint
+    responses.extend([
+        (200, reply("interpret_request", obstacle_case="B", max_altitude=4, max_distance=None)),
+        (200, reply("generate_routes", strategy="detour")),
+        (200, reply("interpret_request", preference="clearance")),
+        (200, reply("generate_routes", strategy="detour")),
+    ])
+    scene = load_scene(DATASETS / "case_a.json").model_copy(update={"max_distance": 23.0})
+    model = configured_provider()
+    first = run_agent("Use case B obstacles and limit altitude to 4 m.", scene, DATASETS, model)
+    second = run_agent("Now find the greatest clearance.", first.scene, DATASETS, model)
+    assert first.scene.obstacles == second.scene.obstacles == load_scene(DATASETS / "case_b.json").obstacles
+    assert second.scene.max_distance == 23 and second.scene.max_altitude == 4
+    assert len(scene.obstacles) == 1 and scene.max_altitude == 9
+    assert first.selected[0].min_clearance_m == 0.5
+    assert second.selected[0].min_clearance_m == 3
+    assert first.attempts == second.attempts == 1
+
+
+def test_model_can_request_proof_before_any_search(endpoint):
+    _, responses = endpoint
+    responses.extend([(200, reply("interpret_request")), (200, reply("check_feasibility"))])
+    scene = load_scene(DATASETS / "case_c.json")
+    state = run_agent(REQUEST, scene, DATASETS, configured_provider())
+    assert state.proof.code == "WALL_SEPARATES_START_GOAL"
+    assert state.attempts == 0 and not state.selected
+
+
+def test_loop_stops_at_twelve_batches_even_when_model_keeps_searching(endpoint):
+    requests, responses = endpoint
+    responses.extend([(200, reply("interpret_request")), (200, reply("check_feasibility"))])
+    responses.extend((200, reply("generate_routes", strategy="astar")) for _ in range(12))
+    state = run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
+    assert len(requests) == 14  # one interpretation, one proof check, twelve attempts
+    assert state.done and state.attempts == 12 and state.proof is None
+    assert len(state.selected) == 1
+
+
+def test_live_check_entry_point_using_simulated_responses(endpoint, capsys):
+    _, responses = endpoint
+    responses.extend([
+        (200, reply("interpret_request")),
+        (200, reply("generate_routes", strategy="detour")),
+    ])
+    live_check()
+    output = capsys.readouterr().out
+    assert "Case A passed" in output and "Rank 3" in output
+    assert "offline-test-value" not in output
+
+
+def test_timeout_becomes_a_provider_error(monkeypatch):
+    def timeout(client):
+        raise TimeoutError
+
+    monkeypatch.setattr(HTTPSConnection, "connect", timeout)
+    model = OpenAIProvider("offline-model", "https://example.invalid/v1", "offline-test-value")
+    with pytest.raises(ProviderError, match="Could not reach"):
+        run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, model)
+
+
+def test_unknown_tool_cannot_replace_interpretation(endpoint):
+    _, responses = endpoint
+    responses.append((200, reply("generate_routes", strategy="direct")))
+    with pytest.raises(ToolInputError, match="interpret_request"):
+        run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
+
+
+@pytest.mark.parametrize("arguments", [
+    {"max_altitude": "4"}, {"clearance": -1}, {"max_distance": 0},
+    {"obstacle_case": "../other"}, {"attempts": 0}, {"goal": [1, 2, 3]},
+])
+def test_unsafe_or_invalid_constraint_changes_are_rejected(endpoint, arguments):
+    _, responses = endpoint
+    responses.append((200, reply("interpret_request", **arguments)))
+    with pytest.raises(ToolInputError):
+        run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
+
+
+@pytest.mark.parametrize("calls", [
+    [], [{"type": "function", "function": {"name": "x", "arguments": "{"}}],
+    [{"type": "function", "function": {"name": "x", "arguments": "[]"}}],
+    [{"type": "function"}, {"type": "function"}],
+])
+def test_bad_model_output_is_rejected(endpoint, calls):
+    _, responses = endpoint
+    responses.append((200, {"choices": [{"message": {"tool_calls": calls}}]}))
+    with pytest.raises(ProviderError, match="exactly one"):
+        run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
+
+
+def test_upstream_errors_hide_credentials(endpoint):
+    _, responses = endpoint
+    responses.append((401, {"error": "offline-test-value"}))
+    model = configured_provider()
+    with pytest.raises(ProviderError, match="HTTP 401") as error:
+        run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, model)
+    assert "offline-test-value" not in str(error.value) + repr(model)
+
+
+def test_configuration_is_explicit(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "unknown")
+    with pytest.raises(ProviderError, match="LLM_PROVIDER"):
+        configured_provider()
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    with pytest.raises(ProviderError, match="OPENAI_API_KEY"):
+        configured_provider()
+    with pytest.raises(ProviderError, match="OPENAI_BASE_URL"):
+        OpenAIProvider("test", "http://example.invalid/v1", "offline-test-value")
