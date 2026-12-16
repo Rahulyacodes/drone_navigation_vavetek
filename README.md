@@ -1,6 +1,6 @@
 # Autonomous 3D Navigation Agent
 
-The project includes the Python environment setup and offline checks for the supplied Case A example.
+The project loads and validates scene files. Route planning and the command-line interface are pending.
 
 ## Setup
 
@@ -23,10 +23,30 @@ after creating the environment and whenever `requirements.txt` changes.
 python -m pip install -r requirements.txt
 ```
 
+## Load a scene
+
+From Python at the project root, load a JSON file into a read-only scene.
+
+```python
+from navigation.scene import load_scene
+
+scene = load_scene("datasets/case_b.json")
+print(scene.max_altitude)     # 4.0
+print(scene.obstacles[1].id)  # O2
+```
+
+`load_scene` raises `SceneInputError` for unreadable files or malformed data.
+Pydantic checks that each point has three finite numbers and each box has
+ordered corners. Distance limits must be positive and clearance can be zero.
+The preference defaults to `shortest` when omitted.
+
+The loader preserves well-formed constraints even when they prevent a route.
+For example, a goal above the altitude cap needs a feasibility check later.
+
 ## Offline tests
 
 ```sh
 python -m pytest -q
 ```
 
-The tests check the Case A sample against its scene and the official result schema.
+The tests cover scene loading, invalid inputs, the Case A sample and the official result schema.

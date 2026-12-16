@@ -14,6 +14,15 @@
 The development shell could not resolve PyPI. Installation from the user's
 terminal succeeded in the shared virtual environment. Tests run offline.
 
+## Step 2 complete — 16 December 2026
+
+- Added read-only Pydantic models for scenes, obstacles and box bounds.
+- Added `load_scene` and `SceneInputError`. A malformed point fails during
+  loading. A well-formed goal above the altitude limit remains available for
+  the feasibility checker.
+- All 25 tests passed with `python -m pytest -q`, including 21 scene tests
+  covering the official datasets, custom input and failures.
+
 ## Next
 
-Load and validate scene files.
+Implement geometry and full route validation.
