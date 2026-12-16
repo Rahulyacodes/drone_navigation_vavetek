@@ -23,6 +23,17 @@ terminal succeeded in the shared virtual environment. Tests run offline.
 - All 25 tests passed with `python -m pytest -q`, including 21 scene tests
   covering the official datasets, custom input and failures.
 
+## Step 3 complete — 16 December 2026
+
+- Added continuous segment-to-box distance, route length and route validation.
+  The three Case A examples match the published lengths and clearances at
+  three decimals. The validator rejected the 8 m direct path through O1.
+- All 62 tests passed with `python -m pytest -q`. A separate numerical
+  cross-check agreed within 1e-8 m on 2,500 seeded random segments and boxes.
+- Provisionally allow contact at zero clearance and reject interior crossings.
+  For empty obstacle lists, the validator returns `None` for minimum clearance.
+  Resolve the numeric JSON convention when implementing result output.
+
 ## Next
 
-Implement geometry and full route validation.
+Generate candidate routes and validate each one.
