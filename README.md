@@ -500,7 +500,9 @@ The local adapter filters repeated settings and unintended changes on common
 English follow-ups. For instance, a distance cap alone should preserve the
 ranking preference. For a clear single instruction such as "Cap travel at
 18 m", the JSON schema requires the corresponding field and value. An
-omitted or stale value triggers a bounded retry. For qualitative requests
+omitted or stale value triggers a bounded retry. Standalone requests for
+maximum clearance or the shortest route require that exact preference and
+cannot change numeric limits. For qualitative requests
 to stay far from obstacles, the schema can restrict the reply to a choice
 of ranking preference. Relative changes, combined requests and unfamiliar
 phrasing still depend on the model's interpretation.

@@ -13,7 +13,7 @@ from agent.loop import run_agent
 from agent.results import build_result, encode_result
 from agent.session import load_session
 from agent.state import AgentState
-from agent.tools import tool_definitions
+from agent.tools import ToolCall, tool_definitions
 from navigation.scene import load_scene
 from providers import configured_provider
 from providers.ollama_provider import OllamaProvider
@@ -158,10 +158,12 @@ def test_preference_only_preserves_custom_obstacles_and_limits(endpoint):
         "obstacles": (SCENE.obstacles[0].model_copy(update={"id": "custom"}),),
     })
     # Replay the full response from the original Qwen probe on a different scene.
-    endpoint(response("interpret_request", preference="clearance", max_altitude=4.0,
-                      clearance=0.5, max_distance=30.0, obstacle_case="B"))
+    connection = endpoint(response("interpret_request", preference="clearance", max_altitude=4.0,
+                                   clearance=0.5, max_distance=30.0, obstacle_case="B"),
+                          response("interpret_request", preference="clearance"))
     active = interpret_request("Now recommend the route with the greatest gap.",
                                scene, DATASETS, OllamaProvider())
+    assert "retry_feedback" in context(payloads(connection)[1])
     assert active == scene.model_copy(update={"preference": "clearance"})
 
 
@@ -187,8 +189,14 @@ def test_live_check_offline(endpoint, capsys, decision, preference):
     assert "Local agent checks passed: 3/3" in capsys.readouterr().out
 
 
-def test_live_check_catches_wrong_preference(endpoint):
-    endpoint(INTERPRET, DETOUR)
+def test_live_check_catches_wrong_preference(monkeypatch):
+    # Test the live check's own assertion independently of provider validation.
+    model = Mock(model="offline")
+    model.choose_tool.side_effect = [
+        ToolCall(name="interpret_request", arguments={}),
+        ToolCall(name="generate_routes", arguments={"strategy": "detour"}),
+    ]
+    monkeypatch.setattr(OllamaProvider, "from_env", lambda: model)
     with pytest.raises(SystemExit, match="Unexpected settings"):
         live_ollama_agent.main()
 
@@ -511,3 +519,62 @@ def test_speed_word_does_not_override_other_instructions(endpoint, request_text,
     scene = live_ollama_robustness.CUSTOM
     endpoint(response("interpret_request", **changes))
     assert interpret_request(request_text, scene, DATASETS, OllamaProvider()) == scene.model_copy(update=changes)
+
+
+@pytest.mark.parametrize("instruction", [
+    "Recommend the route with maximum clearance",
+    "Please pick the path with the greatest clearance.",
+    "Maximize clearance!",
+    "Now give me the widest gap.",
+    "Prefer max clearance",
+])
+def test_clearance_choice_requires_explicit_preference(endpoint, instruction):
+    connection = endpoint(response("interpret_request", preference="clearance"))
+    scene = SCENE.model_copy(update={"clearance": 0.75, "max_distance": 23.0})
+    updated = interpret_request(instruction, scene, DATASETS, OllamaProvider())
+    assert updated == scene.model_copy(update={"preference": "clearance"})
+    payload, = payloads(connection)
+    schema = Draft202012Validator(payload["format"])
+    for invalid in ({}, {"preference": None}, {"preference": "shortest"},
+                    {"preference": "clearance", "clearance": 2.0}):
+        assert not schema.is_valid({"name": "interpret_request", "arguments": invalid})
+    assert context(payload)["scene"] == {}
+
+
+@pytest.mark.parametrize("bad", [INTERPRET, response("interpret_request", preference="shortest")])
+def test_stale_clearance_request_is_corrected_before_planning(endpoint, tmp_path, monkeypatch, bad):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    connection = endpoint(bad, response("interpret_request", preference="clearance"), DETOUR,
+                          response("interpret_request", preference="shortest"), DETOUR)
+    live_ollama_robustness.check_speed_switch(tmp_path)
+    calls = payloads(connection)
+    assert "retry_feedback" in context(calls[1])
+    assert context(calls[2])["scene"]["preference"] == "clearance"
+    assert context(calls[4])["scene"]["preference"] == "shortest"
+
+
+def test_stale_preference_never_reaches_planner_or_saved_session(endpoint, tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    out, session = tmp_path / "out.json", tmp_path / "session.json"
+    endpoint(INTERPRET, DETOUR)
+    args = ["--scene", str(DATASETS / "case_a.json"), "--session", str(session), "--out", str(out)]
+    assert cli_main([*args, "--request", "Find three routes."]) == 0
+    original = session.read_bytes()
+    connection = endpoint(*[INTERPRET] * 4)
+    start = connection.call_count
+    assert cli_main([*args, "--request", "Recommend the route with maximum clearance"]) == 0
+    result = json.loads(out.read_text())
+    assert result["error"]["code"] == "LLM_FAILURE" and result["attempts"] == 0
+    assert session.read_bytes() == original and connection.call_count - start == 4
+
+
+@pytest.mark.parametrize("instruction,updates", [
+    ("Don't maximize clearance. Pick the shortest.", {"preference": "shortest"}),
+    ("Keep at least 1 m clearance.", {"clearance": 1.0}),
+    ("Maximize clearance and stay below 4 m.", {"preference": "clearance", "max_altitude": 4.0}),
+    ("Choose the shortest path with 1 m of clearance.", {"preference": "shortest", "clearance": 1.0}),
+])
+def test_clearance_alias_does_not_constrain_other_intents(endpoint, instruction, updates):
+    endpoint(response("interpret_request", **updates))
+    active = interpret_request(instruction, SCENE, DATASETS, OllamaProvider())
+    assert active == SCENE.model_copy(update=updates)

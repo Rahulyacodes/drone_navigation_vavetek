@@ -269,7 +269,20 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   in 33.56 s with no retries. Both result files passed schema validation,
   all six routes passed validation and the saved session retained shortest.
   The other 20 live tests passed before this fix and were deselected here.
+- The full live rerun passed 20 of 21 tests. The first request in the CLI
+  preference test kept shortest instead of selecting maximum clearance.
+  The test stopped before the fastest request. The log showed no retries.
+- Extended the standalone preference check to cover maximum clearance,
+  shortest and related phrases. Simulated missing and stale preferences
+  triggered retries before planning. Exhausted retries kept the previous
+  session intact. All 384 offline tests and 6 subtests passed.
+- The targeted live CLI rerun passed without retries. Both files passed
+  schema validation and all six routes were valid, distinct within each
+  result and correctly ranked. The recommendation changed from 18.000 m
+  with 3.000 m clearance to 10.071 m with 0.500 m clearance. The session
+  retained shortest and all other settings stayed unchanged. The other
+  20 live tests passed in the preceding run and were deselected here.
 
 ## Next
 
-Run the full 21-test live suite to check for regressions before benchmarking.
+Measure latency, model calls, token usage and redundant searches before optimization.

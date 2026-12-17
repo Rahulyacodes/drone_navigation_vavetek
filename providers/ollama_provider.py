@@ -47,9 +47,13 @@ RANKING = re.compile(
 )
 # Only a standalone choice can exclude all other edits. Mixed or negated
 # requests still use the full interpretation schema.
-SPEED_ONLY = re.compile(
+PREFERENCE_ONLY = re.compile(
     r"(?:(?:please|now)[,\s]+)*(?:(?:give|show|find|recommend|pick|choose|prefer)"
-    r"(?:\s+me)?\s+)?(?:the\s+)?(?:fastest|quickest)"
+    r"(?:\s+me)?\s+)?(?:(?:a|the)\s+)?"
+    r"(?:(?:route|path|option|one)\s+with\s+(?:the\s+)?)?"
+    r"(?:(?P<shortest>shortest|fastest|quickest)|"
+    r"(?P<clearance>(?:max(?:imum)?|greatest|widest|largest|biggest|maximi[sz]e)"
+    r"\s+(?:minimum\s+)?(?:clearance|gap|separation)))"
     r"(?:\s+(?:route|path|option|one))?(?:\s+(?:among|of)\s+all)?(?:[,\s]+please)?[.!?]*",
     re.I,
 )
@@ -99,8 +103,10 @@ def _constrain_interpretation(schema: dict, request: str) -> str:
     """Narrow this request's output grammar. Never substitute a decision for Qwen."""
     arguments = schema["properties"]["arguments"]
     properties = arguments["properties"]
-    if SPEED_ONLY.fullmatch(request.strip()):
-        schema["properties"]["arguments"] = _preference_schema("shortest")
+    if choice := PREFERENCE_ONLY.fullmatch(request.strip()):
+        # The named group is the canonical preference. Require the explicit
+        # choice before the planner can see the previous session's ranking.
+        schema["properties"]["arguments"] = _preference_schema(choice.lastgroup)
         return "\nReturn the requested preference explicitly."
 
     limit = _explicit_limit(request)
