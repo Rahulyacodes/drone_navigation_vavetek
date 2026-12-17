@@ -13,7 +13,7 @@ from agent.files import write_text_atomic
 from agent.live import LiveSearch
 from agent.loop import run_agent
 from agent.results import build_result, encode_result, error_result
-from agent.session import SessionError, load_session, save_session
+from agent.session import SessionError, load_saved_session, save_session
 from navigation.scene import SceneInputError, load_scene
 from providers import ProviderError, configured_provider
 
@@ -28,20 +28,22 @@ def _run(args: argparse.Namespace) -> dict:
         scene_id = scene.id
         if not args.request.strip():
             raise SceneInputError("A non-empty navigation request is required.")
-        if args.session is not None:
-            scene = load_session(args.session) or scene
+        saved = load_saved_session(args.session) if args.session else None
+        if saved:
+            scene = saved.scene
             scene_id = scene.id
         model = configured_provider()
         log_path = new_log_path()
         print(f"Execution log: {log_path}", file=sys.stderr)
         state = run_agent(args.request, scene, args.scene.parent, model, log_path=log_path,
+                          obstacle_history=saved.obstacle_history if saved else None,
                           on_search=LiveSearch() if args.live else None)
         attempts = state.attempts
         result = build_result(state)
         # Publish only schema-valid results. An output failure leaves the session unchanged.
         write_text_atomic(args.out, encode_result(result))
         try:
-            save_session(args.session, state.scene)
+            save_session(args.session, state.scene, state.obstacle_history)
         except SessionError as exc:
             return error_result(scene_id, args.request, "OTHER", str(exc), attempts)
         return result

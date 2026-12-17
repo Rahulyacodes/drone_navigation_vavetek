@@ -443,8 +443,23 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   and 94 live candidate validations. All 460 tests and 6 subtests passed
   offline. No new live calls were needed for these documentation changes.
 
-## Next
+## Step 16 — Submission archive
 
-When requested, refresh the submission ZIP with the revised README and
-`docs/workflow.svg`. Keep both development notes on GitHub and outside the
-archive. Recheck the extracted files before submission.
+- Added the GitHub repository link under the README title and rebuilt
+  `drone_navigation_vavetek.zip` with both diagrams. The 85-file archive
+  excludes the two development notes, credentials, caches and environments.
+- Installed the pinned packages from cached wheels into a fresh environment
+  after extraction. All 460 tests and 6 subtests passed. The five documented
+  CLI requests passed on each provider adapter with simulated HTTP replies.
+
+## Step 17 — Obstacle edits
+
+- Added removal by ID, keeping one ID, clearing obstacles, restoring the original
+  set and undoing the most recent case import. The console and CLI preserve
+  other settings and show the active IDs. Saved sessions retain the snapshots.
+- Replayed the reported null tool reply. Invalid edits now retry, and a failed
+  request leaves the session unchanged. Older sessions can remove IDs directly
+  but cannot undo imports made before snapshots were recorded.
+- All 471 offline tests and 6 subtests passed. Ran 13 requests per provider
+  adapter with simulated responses and replayed the eight recorded runs.
+  Live model verification and a new submission archive are pending.

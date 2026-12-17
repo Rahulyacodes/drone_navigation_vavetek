@@ -51,7 +51,10 @@ class OpenAIProvider:
         if not tools:
             raise ProviderError("No tools available")
         tools = filter_strategies(context, tools)
-        prompt = INTERPRET if tools[0]["name"] == "interpret_request" else PLAN
+        prompt = PLAN
+        if tools[0]["name"] == "interpret_request":
+            fields = tools[0]["parameters"]["properties"]
+            prompt = tools[0]["description"] if "obstacle_action" in fields else INTERPRET
         payload = {
             "model": self.model,
             "messages": [

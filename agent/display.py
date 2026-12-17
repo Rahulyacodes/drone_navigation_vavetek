@@ -9,6 +9,9 @@ def format_result(result: dict, *, all_paths: bool = False) -> str:
         header.append("Shortest" if result["preference"] == "shortest" else "Greatest clearance")
     header.append(f"Attempts {result['attempts']}/{result['max_attempts']}")
     lines = ["  |  ".join(header)]
+    if result.get("constraints_applied") and not result.get("error"):
+        ids = result["constraints_applied"]["obstacle_ids"]
+        lines.append("Active obstacles  " + (", ".join(ids) or "none"))
     if result.get("error"):
         error = result["error"]
         lines.append(f"{error['code']}  {error['message']}")

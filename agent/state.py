@@ -10,6 +10,8 @@ from navigation.planner import Strategy
 from navigation.ranking import select_routes
 from navigation.validator import RouteValidation
 
+from .obstacles import ObstacleHistory
+
 
 MAX_ATTEMPTS = 12
 
@@ -36,6 +38,7 @@ class AgentState:
     history: tuple[Attempt, ...] = ()
     feasibility_checked: bool = False
     proof: InfeasibilityProof | None = None
+    obstacle_history: ObstacleHistory | None = None
 
     @property
     def attempts(self) -> int:

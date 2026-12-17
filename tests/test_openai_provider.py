@@ -357,3 +357,33 @@ def test_groq_verification_stops_on_auth_failure(endpoint, monkeypatch, capsys):
     output = capsys.readouterr()
     assert "fake-groq-key" not in output.out + output.err + str(error.value)
     assert "PASS" not in output.out
+
+
+def test_groq_exclude_import_after_restart_and_null_reply(endpoint, tmp_path, monkeypatch, capsys):
+    requests, responses = endpoint
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setenv("OPENAI_MODEL", "openai/gpt-oss-120b")
+    session, out = tmp_path / "session.json", tmp_path / "result.json"
+
+    def ask(request, **arguments):
+        responses.extend([(200, reply("interpret_request", **arguments)),
+                          (200, reply("generate_routes", strategy="detour"))])
+        assert cli_main(["--scene", str(DATASETS / "case_a.json"), "--session", str(session),
+                         "--request", request, "--out", str(out)]) == 0
+        return json.loads(out.read_text())
+
+    imported = ask("find the shortest distance with obstacle B", obstacle_case="B", preference="shortest")
+    assert imported["constraints_applied"]["obstacle_ids"] == ["O1", "O2"]
+    ask("find the shortest route", preference="shortest")
+    wide = ask("now find route with max clearance", preference="clearance")
+    assert wide["routes"][0]["waypoints"][1] == [1, 10, 2]
+    # Reproduce the exact bad reply from Groq, then answer the retry.
+    responses.append((200, reply("interpret_request", obstacle_case=None)))
+    result = ask("now exclude obstacle B", obstacle_action="remove", obstacle_target="b")
+    schema = requests[-3][1]["tools"][0]["function"]["parameters"]
+    assert set(schema["required"]) == {"obstacle_action", "obstacle_target"}
+    assert "retry_feedback" in requests[-2][1]["messages"][1]["content"]
+    assert result["constraints_applied"] == {**wide["constraints_applied"], "obstacle_ids": ["O1"]}
+    assert result["preference"] == "clearance"
+    assert result["routes"][0]["waypoints"][1] == [1, 0, 2]
+    assert "Active obstacles  O1\n" in capsys.readouterr().out

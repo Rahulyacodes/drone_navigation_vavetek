@@ -9,6 +9,7 @@ from navigation.models import Number, Preference, Scene
 from navigation.scene import load_scene
 
 from .events import RunLog
+from .obstacles import ObstacleHistory, edit_obstacles, explicit_edit
 from .tools import ToolCall, ToolInputError
 from .turn import ToolChooser, run_decision
 
@@ -61,9 +62,29 @@ def interpret_request(
     request: str, scene: Scene, scene_dir: Path, model: ToolChooser, log: RunLog = RunLog()
 ) -> Scene:
     """Apply only requested fields. Load obstacle coordinates from a sibling dataset."""
+    active, _ = interpret_with_history(request, scene, scene_dir, model, log, None)
+    return active
+
+
+def interpret_with_history(
+    request: str, scene: Scene, scene_dir: Path, model: ToolChooser, log: RunLog,
+    history: ObstacleHistory | None,
+) -> tuple[Scene, ObstacleHistory | None]:
+    edit = explicit_edit(request)
     schema = ConstraintChanges.model_json_schema()
     explicit = _explicit_import(request)
-    if explicit:
+    description = "Extract changed constraints and a case identifier for obstacle replacement."
+    if edit:
+        description = (
+            "Call interpret_request once for this obstacle edit. Return the requested "
+            "obstacle_action and any required obstacle_target using the listed values."
+        )
+        fields = {key: {"type": "string", "enum": [value]} for key, value in edit.items()}
+        if "obstacle_target" in edit:
+            target = edit["obstacle_target"]
+            fields["obstacle_target"]["enum"] = sorted({target, target.upper()})
+        schema.update(properties=fields, required=list(fields))
+    elif explicit:
         case, preference = explicit
         fields = {"obstacle_case": {"type": "string", "enum": [case, case.lower()]}}
         required = ["obstacle_case"]
@@ -76,26 +97,35 @@ def interpret_request(
         schema.update(properties=fields, required=required)
     tool = {
         "name": "interpret_request",
-        "description": "Extract changed constraints and a case identifier for obstacle replacement.",
+        "description": description,
         "parameters": schema,
     }
     context = {"request": request, "scene": scene.model_dump(mode="json")}
-    active = run_decision(
-        model, context, [tool], lambda call: _apply_changes(call, scene, scene_dir, explicit), log
+    active, history = run_decision(
+        model, context, [tool],
+        lambda call: _apply_changes(call, scene, scene_dir, explicit, edit, history), log
     )
     log.emit(
         "tool_result", tool="interpret_request", preference=active.preference,
         max_altitude=active.max_altitude, max_distance=active.max_distance,
         clearance=active.clearance, obstacles=len(active.obstacles),
     )
-    return active
+    return active, history
 
 
 def _apply_changes(
     call: ToolCall, scene: Scene, scene_dir: Path, explicit: tuple[str, str | None] | None,
-) -> Scene:
+    edit: dict[str, str] | None, history: ObstacleHistory | None,
+) -> tuple[Scene, ObstacleHistory | None]:
     if call.name != "interpret_request":
         raise ToolInputError("Expected interpret_request before planning")
+    if edit:
+        arguments = dict(call.arguments)
+        if isinstance(arguments.get("obstacle_target"), str):
+            arguments["obstacle_target"] = arguments["obstacle_target"].casefold()
+        if arguments != edit:
+            raise ToolInputError("Expected the requested obstacle edit. No changes applied.")
+        return edit_obstacles(scene, history or ObstacleHistory(original=scene.obstacles), edit)
     try:
         changes = ConstraintChanges.model_validate(call.arguments)
     except ValidationError as exc:
@@ -112,6 +142,8 @@ def _apply_changes(
             raise ToolInputError("Expected the requested ranking preference")
         updates = {"preference": preference} if preference else {}
     if changes.obstacle_case is not None:
-        source = scene_dir / f"case_{changes.obstacle_case.lower()}.json"
+        case = changes.obstacle_case.lower()
+        history = (history or ObstacleHistory(original=scene.obstacles)).before_import(case, scene)
+        source = scene_dir / f"case_{case}.json"
         updates["obstacles"] = load_scene(source).obstacles
-    return Scene.model_validate({**scene.model_dump(), **updates})
+    return Scene.model_validate({**scene.model_dump(), **updates}), history

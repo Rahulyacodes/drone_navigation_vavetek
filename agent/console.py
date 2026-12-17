@@ -18,7 +18,7 @@ from .events import LogError, new_log_path
 from .live import LiveSearch
 from .loop import run_agent
 from .results import build_result
-from .session import SessionError, load_session, save_session
+from .session import SessionError, load_saved_session, save_session
 from .state import AgentState
 from .tools import ToolCall, ToolInputError
 from .turn import ToolChooser
@@ -105,12 +105,13 @@ def _set_point(scene: Scene, field: str, coordinates: str) -> Scene:
 
 def interact(path: Path, model: ToolChooser, session_path: Path | None = None, *, live: bool = False) -> None:
     scene = original = load_scene(path)
+    history = None
     chooser = ConsoleChooser(model)
     print(HELP)
     if session_path is not None:
-        saved = load_session(session_path)
+        saved = load_saved_session(session_path)
         if saved is not None:
-            scene = saved
+            scene, history = saved.scene, saved.obstacle_history
             print(f"Resumed session {session_path}")
         else:
             print(f"New session. Changes will be saved to {session_path}")
@@ -128,9 +129,9 @@ def interact(path: Path, model: ToolChooser, session_path: Path | None = None, *
                 print(f"Execution log: {log_path}")
                 chooser.view = LiveSearch() if live else None
                 state = run_agent(request, scene, path.parent, chooser, log_path=log_path,
-                                  on_search=chooser.view)
-                save_session(session_path, state.scene)
-                scene = state.scene
+                                  on_search=chooser.view, obstacle_history=history)
+                save_session(session_path, state.scene, state.obstacle_history)
+                scene, history = state.scene, state.obstacle_history
                 show_result(state)
                 continue
 
@@ -168,7 +169,9 @@ def interact(path: Path, model: ToolChooser, session_path: Path | None = None, *
                 print("Unknown command. Type /help for options.")
                 continue
             # Keep the current scene and reset target if saving fails.
-            save_session(session_path, updated)
+            new_history = None if command in ("/load", "/reset") else history
+            save_session(session_path, updated, new_history)
+            history = new_history
             path, original, scene = new_path, new_original, updated
             show_scene(scene)
         except AuthenticationError as exc:

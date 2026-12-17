@@ -180,7 +180,10 @@ def _payload(model: str, context: dict, tools: list[dict]) -> dict:
     schema = decision_schema(tools)
     prompt = PLAN
     if tools[0]["name"] == "interpret_request":
-        prompt = EXTRACT + _constrain_interpretation(schema, context["request"])
+        if "obstacle_action" in tools[0]["parameters"]["properties"]:
+            prompt = tools[0]["description"]
+        else:
+            prompt = EXTRACT + _constrain_interpretation(schema, context["request"])
         if re.search(r"\b(?:fastest|quickest)\b", context["request"], re.I):
             prompt += "\n" + SPEED_GUIDANCE
         # A qualitative choice needs no old preference to copy. Relative
