@@ -43,8 +43,8 @@ def test_follow_up_uses_previous_settings_and_shows_routes(monkeypatch, capsys):
     assert contexts[-1]["history"] == []
     output = capsys.readouterr().out
     assert "Model input:" in output and '"strategy":"detour"' in output
-    assert "Rank 1 (recommended)  |  Length 10.071 m" in output
-    assert "Rank 1 (recommended)  |  Length 18.000 m  |  Clearance 3.000 m" in output
+    assert "1 R1 10.071 m 0.500 m 4 <-- Recommended" in " ".join(output.split())
+    assert "1 R1 18.000 m 3.000 m 4 <-- Recommended" in " ".join(output.split())
     assert "(1.0, 5.0, 2.0) -> (1.0, 10.0, 2.0)" in output
 
 
@@ -80,7 +80,7 @@ def test_failed_request_leaves_previous_scene_active(monkeypatch, capsys, tmp_pa
     assert model.choose_tool.call_args_list[2].args[0]["scene"]["max_altitude"] == 9
     output = capsys.readouterr().out
     assert "HTTP 403" in output and "Cannot read" in output
-    assert "Rank 1 (recommended)" in output
+    assert "<-- Recommended" in output
 
 
 def test_custom_goal_has_an_explanation_when_blocked(monkeypatch, capsys):
@@ -92,7 +92,7 @@ def test_custom_goal_has_an_explanation_when_blocked(monkeypatch, capsys):
     ]
     interact(DEFAULT_SCENE, model)
     output = capsys.readouterr().out
-    assert "Infeasible. Goal" in output and "Rank 1" not in output
+    assert "INFEASIBLE" in output and "Goal" in output and "Recommended" not in output
 
 
 @pytest.mark.parametrize("from_env", [False, True])

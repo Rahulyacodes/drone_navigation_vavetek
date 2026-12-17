@@ -283,6 +283,168 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   retained shortest and all other settings stayed unchanged. The other
   20 live tests passed in the preceding run and were deselected here.
 
+## Step 10.5 — Performance measurements
+
+- Merged the verified provider changes through GitHub PR #1 and created
+  `feature/performance-benchmarking` from merge commit `4759896`.
+- In the last live CLI pair, maximum clearance took 13.58 s with two model
+  calls and fastest took 27.03 s with three. Over 99% of each interval was
+  between a model call and the resulting tool call. Those logs contain no
+  token counts. These two samples are not a general latency estimate.
+- Added an opt-in six-case comparison that records correctness, time, calls,
+  retries, repeated strategies and provider-reported token counts. Filtering
+  was initially confined to the experiment.
+- In an offline replay of the earlier five-attempt Case A request, the
+  experimental policy reduced simulated model calls from six to four with
+  identical three ranked routes. All 395 tests and 6 subtests passed.
+- In the laptop comparison with Qwen3 4B, both modes passed 6/6 cases
+  with zero retries. Filtering reduced calls from 25 to 16, total tokens
+  from 12,048 to 7,147 and median time from 22.675 s to 20.573 s.
+- The open scene accounted for all nine saved calls and 94% of the net
+  time saved. The baseline tried the same straight path nine times.
+  Import, wall and mixed ran slower with filtering in this single run.
+- Offline replay of the reported strategies on the expected scenes gave
+  identical ranked routes, recommendations and infeasibility evidence
+  across both modes for all six cases.
+- The benchmark and Ollama adapter share the same filter. The initial
+  live trial used `env OLLAMA_FILTER_STRATEGIES=1`.
+- With simulated replies, a two-wall scene needed three A* searches to
+  complete a set of three distinct routes. A separate 9 m open scene
+  returned one route after 12 attempts and correctly reported a partial
+  result. All 420 offline tests and 6 subtests passed with the switch
+  both off and on, including simulated coverage of all 21 live tests.
+
+## Step 10.6 — Ollama strategy filtering
+
+- The laptop run passed all 21 filtered live tests. Filtering is now
+  the Ollama default. Set `OLLAMA_FILTER_STRATEGIES=0` for the baseline.
+  The OpenAI-compatible adapter is unchanged.
+- The benchmark follows the configured mode unless `--compare` selects both.
+  The offline suite passed in both configurations with 424 tests and 6
+  subtests each. Both modes respect the 12-attempt limit when no route
+  is found and no infeasibility proof is available.
+- The second laptop comparison passed 6/6 in both modes with zero retries.
+  Calls fell from 25 to 16 and tokens from 12,048 to 7,147 again. Mean
+  time fell from 33.601 s to 22.727 s. Excluding the open scene, the
+  five other requests together took 98.784 s unfiltered and 121.034 s
+  filtered. The second mode was faster in all 12 pairs across both runs.
+  The benchmark used the same order per case each time.
+
+## Step 11 — Shared search policy and evaluator output
+
+- The benchmarking milestone was pushed to `feature/performance-benchmarking`
+  at `3b2156b`. The audit found three missing official output files and
+  reproduced repeated rejected searches with a simulated hosted provider.
+- Both providers now use the strategy filter in `agent/tools.py`. A hosted
+  reply choosing an unavailable strategy uses the existing retry budget
+  without executing the duplicate search. A* remains available after all
+  three methods have run.
+- New JSON files put the decision before route details. Both entry points
+  print a comparison table. The optional `--live` view draws the applied
+  scene and actual planner batches on an interactive terminal.
+- All 434 offline tests and 6 subtests passed with Ollama filtering on and
+  off. A simulated model and real planner produced identical result files
+  with and without the live view. A separate terminal check exercised both
+  colour and ASCII rendering.
+- The live console sequence passed for Case A, the Case B obstacle import
+  with a 4 m cap, and a maximum-clearance follow-up. Offline replay matched
+  all nine displayed paths and all three logged rankings. No retries were
+  recorded. The hosted duplicate-search check used simulated HTTP replies.
+- Updated `--live` to refresh in place. The moving markers use actual
+  segment distances, and R1 shows its current XYZ position. Only new
+  sets of validated routes play back. Rejected examples stay static.
+  The optional display adds about 0.8 s for intermediate sets and 2.6 s
+  for a new final set.
+- Both offline configurations passed 440 tests and 6 subtests. An 80x24
+  terminal replay with scripted decisions preserved model messages and
+  left one final diagram. The motion checks covered bends, vertical travel,
+  different route lengths, terminal resizing and cursor restoration.
+
+- The live phrase “now introduce obstacle B and find the shortest route”
+  produced an empty update and left only O1 active. Recognized imports now
+  require a matching case in the tool call. The original 9 m cap stays
+  in effect unless the user changes it. The Case B obstacle set cuts valid
+  detours from 12 to 9 at this cap while the top three remain unchanged.
+  All 452 offline tests and 6 subtests passed.
+- The live retest imported O1 and O2 and retained the 9 m altitude cap.
+  Python rejected the direct path and found 9 valid detours out of 17.
+  Offline replay matched all three displayed paths, measurements and
+  ranks. The live log recorded two planning attempts and zero retries.
+- The latest laptop run covered all 22 live tests, including obstacle
+  shorthand. Its 27 Ollama requests produced 22 three-route decisions and
+  5 expected infeasibility proofs, with zero retries or logged errors.
+  Pytest recorded no remaining failures.
+
+## Groq verification
+
+- Added an opt-in six-check Groq command covering the evaluation session,
+  Case C, the obstacle shorthand and a forced direct-path rejection.
+  Temporary files isolate the run from the official results.
+- All 454 offline tests and 6 subtests passed, including simulated Groq
+  success and authentication failure. A terminal check confirmed that
+  the hidden prompt did not echo the dummy value.
+- The laptop run passed all six live Groq checks with `openai/gpt-oss-120b`.
+  The first four checks needed no retries. HTTP 429 responses triggered
+  nine retries across three decisions in the shorthand check and three
+  retries in the replanning check. Each decision recovered within its
+  three-retry limit. Groq chose detour after the direct path was rejected
+  and Python selected three valid routes.
+
+## Step 12 — Compare the mandatory runs
+
+- Added `python -m tests.compare_providers` to run the four evaluator
+  commands per provider and save both sets of results and execution logs.
+  Sessions stay separate. The comparison records validation outcomes,
+  recommendation metrics, timings, retries and strategy choices.
+- The offline suite passed 456 tests and 6 subtests. Scripted HTTP replies
+  exercised all eight CLI runs. A deliberately incorrect Groq obstacle
+  import failed validation, skipped its dependent ranking request and
+  left Case C and Ollama independent.
+- Both providers passed all four live cases on 17 December 2026 with
+  11 model calls each and zero retries. Ollama took 131.28 s in total
+  and Groq took 13.72 s. Replaying the logged planning tools reproduced
+  all eight JSON results and matched 94 candidate validations. All nine
+  ranked paths and the Case C proof agreed across providers.
+
+## Step 13 — Prepare the required results
+
+- Copied the four verified Qwen outputs to `results/` unchanged. Kept
+  Groq's four outputs, both sets of live logs and the timing summary
+  under `benchmarks/`. The original Groq Case A answer matched the new
+  Groq file field for field.
+- Kept `logs/sample_run.jsonl` to demonstrate recovery from a simulated
+  failure. Removed 20 earlier development logs.
+
+## Step 14 — Final submission audit
+
+- Checked the evaluator interface, route rules, session updates, status
+  handling and required files against sections 4–9 of the assignment.
+  The offline suite now checks all four submitted answers, Groq's four
+  saved answers and both providers' recorded timings and call counts.
+- Replayed the live planning logs. All 94 candidate validations matched.
+  Removed the duplicate evaluation directory after verifying the 17
+  retained files byte for byte and checking both temporary sessions.
+- Rewrote the README around the evaluator command, provider setup and
+  offline test command. The Case B diagram plots the two saved R1 paths.
+- Extracted the 84-file ZIP and installed the pinned dependencies from
+  cached wheels in a fresh Python 3.14 environment. All 460 tests and
+  6 subtests passed. The five documented CLI commands also passed with
+  simulated HTTP responses for each adapter, including the session changes.
+  Live timings come from the earlier laptop runs.
+- Kept AGENT.md and PROGRESS.md in the repository only. Excluded temporary
+  state, private settings, Git metadata, caches and environments from the ZIP.
+
+## Step 15 — Evaluator guide and merge checks
+
+- Added Windows PowerShell, Linux Bash and Fish setup instructions, a
+  workflow diagram, provider switching and a short explanation of the
+  local model choice, resource use and dependencies.
+- Rechecked the saved logs and results, including the simulated retry
+  and 94 live candidate validations. All 460 tests and 6 subtests passed
+  offline. No new live calls were needed for these documentation changes.
+
 ## Next
 
-Measure latency, model calls, token usage and redundant searches before optimization.
+When requested, refresh the submission ZIP with the revised README and
+`docs/workflow.svg`. Keep both development notes on GitHub and outside the
+archive. Recheck the extracted files before submission.

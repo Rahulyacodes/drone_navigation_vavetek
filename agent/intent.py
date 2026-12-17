@@ -1,5 +1,6 @@
 """Translate a request into a validated update of the active scene."""
 
+import re
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -10,6 +11,40 @@ from navigation.scene import load_scene
 from .events import RunLog
 from .tools import ToolCall, ToolInputError
 from .turn import ToolChooser, run_decision
+
+
+# Only a standalone choice can exclude all other edits. Mixed or negated
+# requests still use the full interpretation schema.
+PREFERENCE_ONLY = re.compile(
+    r"(?:(?:please|now)[,\s]+)*(?:(?:give|show|find|recommend|pick|choose|prefer)"
+    r"(?:\s+me)?\s+)?(?:(?:a|the)\s+)?"
+    r"(?:(?:route|path|option|one)\s+with\s+(?:the\s+)?)?"
+    r"(?:(?P<shortest>shortest|fastest|quickest)|"
+    r"(?P<clearance>(?:max(?:imum)?|greatest|widest|largest|biggest|maximi[sz]e)"
+    r"\s+(?:minimum\s+)?(?:clearance|gap|separation)))"
+    r"(?:\s+(?:route|path|option|one))?(?:\s+(?:among|of)\s+all)?(?:[,\s]+please)?[.!?]*",
+    re.I,
+)
+
+
+# A short affirmative import may also include a standalone ranking choice.
+# Leave negations, individual IDs like O2, and mixed constraints to the model.
+OBSTACLE_IMPORT = re.compile(
+    r"(?:(?:now|please)[,\s]+)*(?:introduce|add|use|load|import|bring in)\s+(?:the\s+)?"
+    r"(?:obstacles?\s+(?:from\s+case\s+)?([a-z])|case\s+([a-z])\s+obstacles?)"
+    r"(?:\s+and\s+(.+))?[.!?]*", re.I | re.ASCII,
+)
+
+
+def _explicit_import(request: str) -> tuple[str, str | None] | None:
+    match = OBSTACLE_IMPORT.fullmatch(request.strip())
+    if not match:
+        return None
+    after, before, ranking = match.groups()
+    choice = PREFERENCE_ONLY.fullmatch(ranking) if ranking else None
+    if ranking and not choice:
+        return None
+    return (after or before).upper(), choice.lastgroup if choice else None
 
 
 class ConstraintChanges(BaseModel):
@@ -27,6 +62,18 @@ def interpret_request(
 ) -> Scene:
     """Apply only requested fields. Load obstacle coordinates from a sibling dataset."""
     schema = ConstraintChanges.model_json_schema()
+    explicit = _explicit_import(request)
+    if explicit:
+        case, preference = explicit
+        fields = {"obstacle_case": {"type": "string", "enum": [case, case.lower()]}}
+        required = ["obstacle_case"]
+        if preference:
+            fields["preference"] = {"type": "string", "enum": [preference]}
+            required.append("preference")
+        else:
+            # Some models echo the current preference on an obstacle-only edit.
+            fields["preference"] = schema["properties"]["preference"]
+        schema.update(properties=fields, required=required)
     tool = {
         "name": "interpret_request",
         "description": "Extract changed constraints and a case identifier for obstacle replacement.",
@@ -34,7 +81,7 @@ def interpret_request(
     }
     context = {"request": request, "scene": scene.model_dump(mode="json")}
     active = run_decision(
-        model, context, [tool], lambda call: _apply_changes(call, scene, scene_dir), log
+        model, context, [tool], lambda call: _apply_changes(call, scene, scene_dir, explicit), log
     )
     log.emit(
         "tool_result", tool="interpret_request", preference=active.preference,
@@ -44,7 +91,9 @@ def interpret_request(
     return active
 
 
-def _apply_changes(call: ToolCall, scene: Scene, scene_dir: Path) -> Scene:
+def _apply_changes(
+    call: ToolCall, scene: Scene, scene_dir: Path, explicit: tuple[str, str | None] | None,
+) -> Scene:
     if call.name != "interpret_request":
         raise ToolInputError("Expected interpret_request before planning")
     try:
@@ -53,6 +102,15 @@ def _apply_changes(call: ToolCall, scene: Scene, scene_dir: Path) -> Scene:
         raise ToolInputError("Invalid navigation constraint changes") from exc
 
     updates = changes.model_dump(exclude_none=True, exclude={"obstacle_case"})
+    if explicit:
+        case, preference = explicit
+        if (changes.obstacle_case or "").upper() != case:
+            raise ToolInputError("Expected the requested obstacle case")
+        # Ollama omits values already active in the session. Hosted providers
+        # can also send unsolicited limits, which must not change this scene.
+        if preference and updates.get("preference", scene.preference) != preference:
+            raise ToolInputError("Expected the requested ranking preference")
+        updates = {"preference": preference} if preference else {}
     if changes.obstacle_case is not None:
         source = scene_dir / f"case_{changes.obstacle_case.lower()}.json"
         updates["obstacles"] = load_scene(source).obstacles

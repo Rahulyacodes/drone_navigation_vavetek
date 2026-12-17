@@ -6,9 +6,11 @@ from dataclasses import dataclass, field
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from urllib.parse import urlsplit
 
+from jsonschema import Draft202012Validator
+
 from agent.errors import ModelResponseError, ProviderError, TemporaryProviderError
 from agent.prompts import INTERPRET, PLAN
-from agent.tools import ToolCall
+from agent.tools import ToolCall, filter_strategies
 
 
 class AuthenticationError(ProviderError):
@@ -48,6 +50,7 @@ class OpenAIProvider:
     def choose_tool(self, context: dict, tools: list[dict]) -> ToolCall:
         if not tools:
             raise ProviderError("No tools available")
+        tools = filter_strategies(context, tools)
         prompt = INTERPRET if tools[0]["name"] == "interpret_request" else PLAN
         payload = {
             "model": self.model,
@@ -66,9 +69,16 @@ class OpenAIProvider:
             if len(calls) != 1 or calls[0]["type"] != "function":
                 raise ValueError
             function = calls[0]["function"]
-            return ToolCall(name=function["name"], arguments=json.loads(function["arguments"]))
+            call = ToolCall(name=function["name"], arguments=json.loads(function["arguments"]))
         except (ValueError, TypeError, KeyError, IndexError):
             raise ModelResponseError("Expected exactly one function call with JSON arguments") from None
+        # Hosted endpoints can return a strategy outside the advertised enum.
+        # Reject it before the planner spends an attempt on a duplicate.
+        for tool in tools:
+            if tool["name"] == call.name == "generate_routes":
+                if not Draft202012Validator(tool["parameters"]).is_valid(call.arguments):
+                    raise ModelResponseError("Expected an available route strategy")
+        return call
 
     def _post(self, payload: dict) -> bytes:
         url = urlsplit(self.base_url)

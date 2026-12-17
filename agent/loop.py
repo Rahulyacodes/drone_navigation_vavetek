@@ -1,5 +1,6 @@
 """Run a single natural-language request against the active scene."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 from navigation.models import Scene
@@ -14,7 +15,8 @@ from .turn import ToolChooser, run_turn
 
 
 def run_agent(
-    request: str, scene: Scene, scene_dir: Path, model: ToolChooser, *, log_path: Path | None = None
+    request: str, scene: Scene, scene_dir: Path, model: ToolChooser, *,
+    log_path: Path | None = None, on_search: Callable[[AgentState], None] | None = None,
 ) -> AgentState:
     """The model chooses search actions. Python verifies feasibility and owns the budget."""
     with run_log(log_path or new_log_path()) as log:
@@ -23,6 +25,8 @@ def run_agent(
         try:
             active = interpret_request(request, scene, scene_dir, model, log)
             state = AgentState(request=request, scene=active)
+            if on_search:
+                on_search(state)
             while not state.done:
                 state = run_turn(state, model, log)
                 # A rejected batch is not a proof. If the model skipped the check,
@@ -31,6 +35,8 @@ def run_agent(
                     log.emit("automatic_check", tool="check_feasibility", attempt=state.attempts)
                     check = ToolCall(name="check_feasibility", arguments={})
                     state = run_turn(state, model, log, call=check)
+                if on_search:
+                    on_search(state)
         except (ProviderError, ToolExecutionError, ToolInputError, SceneInputError) as exc:
             attempts = state.attempts if state else 0
             if not isinstance(exc, SceneInputError):

@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "scene_id": "C",
+  "status": "infeasible",
+  "request": "Find three routes and recommend the shortest.",
+  "preference": "shortest",
+  "recommended_route_id": null,
+  "explanation": "Every route crosses x=5 m. Obstacle wall blocks that plane because even with boundary tolerance, the maximum clearance is 1.41421356e-06 m, below the required 0.5 m.",
+  "shortfall": {
+    "kind": "proven",
+    "code": "WALL_SEPARATES_START_GOAL",
+    "reason": "Every route crosses x=5 m. Obstacle wall blocks that plane because even with boundary tolerance, the maximum clearance is 1.41421356e-06 m, below the required 0.5 m."
+  },
+  "attempts": 1,
+  "max_attempts": 12,
+  "constraints_applied": {
+    "start": [
+      1.0,
+      5.0,
+      2.0
+    ],
+    "goal": [
+      9.0,
+      5.0,
+      2.0
+    ],
+    "max_altitude": 9.0,
+    "max_distance": 30.0,
+    "clearance": 0.5,
+    "obstacle_ids": [
+      "wall"
+    ]
+  },
+  "routes": [],
+  "rejected_routes": [
+    {
+      "id": "X1",
+      "waypoints": [
+        [
+          1.0,
+          5.0,
+          2.0
+        ],
+        [
+          9.0,
+          5.0,
+          2.0
+        ]
+      ],
+      "failed_checks": [
+        "obstacle_clearance"
+      ]
+    }
+  ]
+}

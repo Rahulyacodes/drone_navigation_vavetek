@@ -9,3 +9,6 @@ __pycache__/
 /evaluation-session.json
 /result.json
 /logs/run-*.jsonl
+/evaluations/
+/replay/
+/drone_navigation_vavetek.zip

@@ -12,9 +12,12 @@ from navigation.scene import SceneInputError, load_scene
 from providers import ProviderError, configured_provider
 from providers.openai_provider import AuthenticationError, OpenAIProvider
 
+from .display import format_result
 from .errors import ToolExecutionError
 from .events import LogError, new_log_path
+from .live import LiveSearch
 from .loop import run_agent
+from .results import build_result
 from .session import SessionError, load_session, save_session
 from .state import AgentState
 from .tools import ToolCall, ToolInputError
@@ -55,12 +58,17 @@ class ConsoleChooser:
 
     model: ToolChooser
     trace: bool = False
+    view: LiveSearch | None = None
 
     def choose_tool(self, context: dict, tools: list[dict]) -> ToolCall:
         if self.trace:
+            if self.view:
+                self.view.clear()
             print("Model input:", json.dumps(context, indent=2))
             print("Available tools:", ", ".join(tool["name"] for tool in tools))
         call = self.model.choose_tool(context, tools)
+        if self.view:
+            self.view.clear()
         print("Model chose", call.model_dump_json())
         return call
 
@@ -77,24 +85,14 @@ def show_scene(scene: Scene) -> None:
 
 
 def show_result(state: AgentState) -> None:
-    print("\nPython applied")
+    print("\n" + format_result(build_result(state), all_paths=True))
+    print("\nApplied scene")
     show_scene(state.scene)
     for i, attempt in enumerate(state.history, 1):
         summary = attempt.summary()
         print(f"Attempt {i} ({attempt.strategy})  {summary['valid']}/{summary['candidates']} valid")
         if summary["failed_checks"]:
             print("  Failed checks:", summary["failed_checks"])
-    if state.proof:
-        print("Infeasible.", state.proof.reason)
-        return
-    if len(state.selected) < 3:
-        print(f"Search budget exhausted. Found {len(state.selected)} distinct valid routes.")
-    for rank, route in enumerate(state.selected, 1):
-        label = " (recommended)" if rank == 1 else ""
-        gap = route.min_clearance_m
-        clearance = "no obstacles" if gap is None else f"{gap:.3f} m"
-        print(f"Rank {rank}{label}  |  Length {route.length_m:.3f} m  |  Clearance {clearance}")
-        print("  " + " -> ".join(map(str, route.waypoints)))
 
 
 def _set_point(scene: Scene, field: str, coordinates: str) -> Scene:
@@ -105,7 +103,7 @@ def _set_point(scene: Scene, field: str, coordinates: str) -> Scene:
         raise SceneInputError(f"Use /{field} X Y Z with three finite numbers") from None
 
 
-def interact(path: Path, model: ToolChooser, session_path: Path | None = None) -> None:
+def interact(path: Path, model: ToolChooser, session_path: Path | None = None, *, live: bool = False) -> None:
     scene = original = load_scene(path)
     chooser = ConsoleChooser(model)
     print(HELP)
@@ -128,7 +126,9 @@ def interact(path: Path, model: ToolChooser, session_path: Path | None = None) -
             if not request.startswith("/"):
                 log_path = new_log_path()
                 print(f"Execution log: {log_path}")
-                state = run_agent(request, scene, path.parent, chooser, log_path=log_path)
+                chooser.view = LiveSearch() if live else None
+                state = run_agent(request, scene, path.parent, chooser, log_path=log_path,
+                                  on_search=chooser.view)
                 save_session(session_path, state.scene)
                 scene = state.scene
                 show_result(state)
@@ -188,6 +188,7 @@ def main() -> None:
     parser.add_argument("--scene", type=Path, default=DEFAULT_SCENE)
     parser.add_argument("--session", type=Path, help="Save and resume scene settings in a JSON file")
     parser.add_argument("--groq", action="store_true", help="Use Groq with GPT-OSS 120B")
+    parser.add_argument("--live", action="store_true", help="Animate validated 3D routes in the terminal")
     args = parser.parse_args()
     if args.groq:
         model = _groq_provider(os.getenv("GROQ_API_KEY") or None)
@@ -195,7 +196,7 @@ def main() -> None:
         model = configured_provider()
     provider = "Groq" if _uses_groq(model) else type(model).__name__.removesuffix("Provider")
     print(f"Provider {provider}  |  Model {model.model}")
-    interact(args.scene, model, args.session)
+    interact(args.scene, model, args.session, live=args.live)
 
 
 if __name__ == "__main__":

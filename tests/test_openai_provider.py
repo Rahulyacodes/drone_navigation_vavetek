@@ -133,11 +133,38 @@ def test_model_can_request_proof_before_any_search(endpoint):
 def test_loop_stops_at_twelve_batches_even_when_model_keeps_searching(endpoint):
     requests, responses = endpoint
     responses.extend([(200, reply("interpret_request")), (200, reply("check_feasibility"))])
-    responses.extend((200, reply("generate_routes", strategy="astar")) for _ in range(12))
-    state = run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
+    for strategy in ["direct", "detour"] + ["astar"] * 10:
+        responses.append((200, reply("generate_routes", strategy=strategy)))
+    scene = load_scene(DATASETS / "case_a.json").model_copy(update={"obstacles": (), "max_distance": 8.0})
+    state = run_agent(REQUEST, scene, DATASETS, configured_provider())
     assert len(requests) == 14  # one interpretation, one proof check, twelve attempts
     assert state.done and state.attempts == 12 and state.proof is None
     assert len(state.selected) == 1
+    assert requests[-1][1]["tools"][0]["function"]["parameters"]["properties"]["strategy"]["enum"] == ["astar"]
+
+
+def test_hosted_duplicate_is_retried_before_execution(endpoint):
+    requests, responses = endpoint
+    responses.append((200, reply("interpret_request")))
+    for strategy in ["direct", "direct", "detour"]:
+        responses.append((200, reply("generate_routes", strategy=strategy)))
+    state = run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
+    assert [batch.strategy for batch in state.history] == ["direct", "detour"]
+    assert len(state.selected) == 3
+    for _, payload in requests[2:]:
+        params = payload["tools"][0]["function"]["parameters"]
+        assert params["properties"]["strategy"]["enum"] == ["detour", "astar"]
+    feedback = json.loads(requests[-1][1]["messages"][1]["content"])
+    assert "retry_feedback" in feedback and feedback["attempts_remaining"] == 11
+
+
+def test_persistent_hosted_duplicates_stop_after_three_retries(endpoint):
+    requests, responses = endpoint
+    responses.append((200, reply("interpret_request")))
+    responses.extend([(200, reply("generate_routes", strategy="direct"))] * 5)
+    with pytest.raises(ProviderError, match="available route strategy") as error:
+        run_agent(REQUEST, load_scene(DATASETS / "case_a.json"), DATASETS, configured_provider())
+    assert error.value.attempts == 1 and len(requests) == 6
 
 
 def test_live_check_entry_point_using_simulated_responses(endpoint, capsys):
@@ -260,7 +287,7 @@ def test_console_recovers_after_401_without_losing_scene(endpoint, monkeypatch, 
         assert "Bearer replacement-value" in headers
         assert json.loads(body["messages"][1]["content"])["scene"]["start"] == [2, 5, 2]
     output = capsys.readouterr().out
-    assert "HTTP 401" in output and "Type /key" in output and "Rank 1" in output
+    assert "HTTP 401" in output and "Type /key" in output and "<-- Recommended" in output
     assert "rejected-value" not in output and "replacement-value" not in output
 
 
@@ -274,3 +301,59 @@ def test_configuration_is_explicit(monkeypatch):
         configured_provider()
     with pytest.raises(ProviderError, match="OPENAI_BASE_URL"):
         OpenAIProvider("test", "http://example.invalid/v1", "offline-test-value")
+
+
+def test_obstacle_shorthand_hosted_retry_and_preserve_limits(endpoint):
+    requests, responses = endpoint
+    responses.extend([
+        (200, reply("interpret_request")),
+        (200, reply("interpret_request", obstacle_case="A")),
+        (200, reply("interpret_request", obstacle_case="b", preference="shortest", max_altitude=4)),
+        (200, reply("generate_routes", strategy="detour")),
+    ])
+    scene = load_scene(DATASETS / "case_a.json").model_copy(update={"preference": "clearance"})
+    state = run_agent("Now introduce obstacle B and find the shortest route", scene,
+                      DATASETS, configured_provider())
+    assert state.attempts == 1 and len(requests) == 4
+    assert state.scene.obstacles == load_scene(DATASETS / "case_b.json").obstacles
+    assert state.scene.max_altitude == 9 and state.scene.preference == "shortest"
+
+
+def test_groq_verification_with_offline_http(endpoint, monkeypatch, capsys):
+    from tests.live_groq import main
+
+    requests, responses = endpoint
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setattr("agent.console.getpass", lambda _: "fake-groq-key")
+    for changes, tool in [
+        ({}, reply("generate_routes", strategy="detour")),
+        ({"obstacle_case": "B", "max_altitude": 4}, reply("generate_routes", strategy="detour")),
+        ({"preference": "clearance"}, reply("generate_routes", strategy="detour")),
+        ({}, reply("check_feasibility")),
+        ({"obstacle_case": "B", "preference": "shortest"}, reply("generate_routes", strategy="detour")),
+    ]:
+        responses.extend([(200, reply("interpret_request", **changes)), (200, tool)])
+    responses.append((200, reply("generate_routes", strategy="astar")))
+    main()
+    captured = capsys.readouterr()
+    assert "Groq checks passed: 6/6" in captured.out
+    assert "fake-groq-key" not in captured.out + captured.err
+    assert len(requests) == 11
+    assert all("Host: api.groq.com" in header and "Bearer fake-groq-key" in header
+               and body["model"] == "openai/gpt-oss-120b" for header, body in requests)
+    params = requests[-1][1]["tools"][0]["function"]["parameters"]
+    assert params["properties"]["strategy"]["enum"] == ["detour", "astar"]
+
+
+def test_groq_verification_stops_on_auth_failure(endpoint, monkeypatch, capsys):
+    from tests.live_groq import main
+
+    requests, responses = endpoint
+    monkeypatch.setenv("GROQ_API_KEY", "fake-groq-key")
+    responses.append((401, {"message": "fake-groq-key"}))
+    with pytest.raises(ProviderError, match="401") as error:
+        main()
+    assert len(requests) == 1
+    output = capsys.readouterr()
+    assert "fake-groq-key" not in output.out + output.err + str(error.value)
+    assert "PASS" not in output.out

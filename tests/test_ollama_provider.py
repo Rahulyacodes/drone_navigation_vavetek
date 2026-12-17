@@ -76,6 +76,7 @@ def test_provider_switch_uses_only_selected_configuration(monkeypatch):
     monkeypatch.setenv("OPENAI_MODEL", "hosted")
     monkeypatch.setenv("OLLAMA_MODEL", "local")
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11435")
+    monkeypatch.delenv("OLLAMA_FILTER_STRATEGIES", raising=False)
     default = configured_provider()
     assert isinstance(default, OpenAIProvider) and default.model == "hosted"
     monkeypatch.setenv("LLM_PROVIDER", " Ollama ")
@@ -105,7 +106,7 @@ def test_ollama_console_resumes_cli_session_without_key(endpoint, monkeypatch, t
     assert len(resumed.obstacles) == 2
     output = capsys.readouterr().out
     assert "Provider Ollama" in output and "qwen3:4b" in output
-    assert "Rank 1 (recommended)" in output
+    assert "<-- Recommended" in output
     assert connection.call_count == 4
     assert all(p["model"] == "qwen3:4b" and "format" in p for p in payloads(connection))
 
@@ -206,9 +207,8 @@ def test_live_check_catches_wrong_preference(monkeypatch):
     ("b", [DETOUR], "ok"),
     ("c", [CHECK], "infeasible"),
     ("c", [DIRECT], "infeasible"),
-    ("a", [DIRECT] * 12, "not_found"),
 ])
-def test_planning_stops_with_evidence_or_at_limit(endpoint, case, decisions, expected):
+def test_planning_stops_with_evidence(endpoint, case, decisions, expected):
     connection = endpoint(INTERPRET, *decisions)
     scene = load_scene(DATASETS / f"case_{case}.json")
     state = run_agent(STATE.request, scene, DATASETS, OllamaProvider())
@@ -217,8 +217,23 @@ def test_planning_stops_with_evidence_or_at_limit(endpoint, case, decisions, exp
     assert connection.call_count == 1 + len(decisions)
     if expected == "infeasible":
         assert result["shortfall"]["code"] == "WALL_SEPARATES_START_GOAL"
-    if expected == "not_found":
-        assert result["attempts"] == 12 and state.proof is None
+
+
+@pytest.mark.parametrize("filtered", [False, True])
+def test_search_limit_without_proof(endpoint, filtered):
+    if filtered:
+        # The straight line fits the budget but crosses the box. No detour fits.
+        scene = SCENE.model_copy(update={"max_distance": 8.0})
+        decisions = [DIRECT, DETOUR] + [response("generate_routes", strategy="astar")] * 10
+    else:
+        scene = SCENE
+        decisions = [DIRECT] * 12
+    connection = endpoint(INTERPRET, *decisions)
+    state = run_agent(STATE.request, scene, DATASETS, OllamaProvider(filtered_search=filtered))
+    result = json.loads(encode_result(build_result(state)))
+    assert result["status"] == "not_found" and state.proof is None
+    assert result["attempts"] == 12 and connection.call_count == 13
+    assert result["shortfall"]["kind"] == "budget_exhausted"
 
 
 @pytest.mark.parametrize("bad", [
@@ -374,21 +389,24 @@ def test_explicit_ranking_and_limit_can_change_together(endpoint, instruction, c
     assert active == scene.model_copy(update={"preference": requested, "max_distance": 23})
 
 
-def test_extended_session_with_simulated_replies(endpoint, tmp_path):
+@pytest.mark.parametrize("filtered", [False, True])
+def test_extended_session_with_simulated_replies(endpoint, tmp_path, filtered):
     endpoint(INTERPRET, DETOUR,
              response("interpret_request", obstacle_case="B", max_altitude=4), DIRECT, DETOUR,
              response("interpret_request", preference="clearance"), DETOUR,
              response("interpret_request", max_distance=6, preference="shortest"), DIRECT,
              response("interpret_request", max_distance=23, preference="shortest"), DETOUR)
-    live_ollama_robustness.check_session(OllamaProvider(), tmp_path / "session.json")
+    live_ollama_robustness.check_session(OllamaProvider(filtered_search=filtered), tmp_path / "session.json")
 
 
 @pytest.mark.parametrize("case", live_ollama_robustness.SCENARIOS, ids=lambda case: case.name)
-def test_valid_interpretation_survives_adapter_and_planning(endpoint, case):
+@pytest.mark.parametrize("filtered", [False, True])
+def test_valid_interpretation_survives_adapter_and_planning(endpoint, case, filtered):
     # Supply an ideal model interpretation, then exercise the provider, real
     # planner and live test assertions. Only the opt-in suite measures Qwen.
-    endpoint(response("interpret_request", **case.changes), CHECK, DETOUR)
-    live_ollama_robustness.check_request(case, case.initial, OllamaProvider())
+    endpoint(response("interpret_request", **case.changes), DIRECT if filtered else CHECK, DETOUR)
+    model = OllamaProvider(filtered_search=filtered)
+    live_ollama_robustness.check_request(case, case.initial, model)
 
 
 @pytest.mark.parametrize("instruction,expected", [
@@ -480,7 +498,9 @@ def test_qualitative_obstacle_choice_keeps_both_preferences_available(endpoint, 
         assert not validator.is_valid({"name": "interpret_request", "arguments": {**args, "max_distance": 3}})
 
 
-def test_fastest_after_clearance_retries_empty_decision(endpoint, tmp_path, monkeypatch):
+@pytest.mark.parametrize("filtered", ["0", "1"])
+def test_fastest_after_clearance_retries_empty_decision(endpoint, tmp_path, monkeypatch, filtered):
+    monkeypatch.setenv("OLLAMA_FILTER_STRATEGIES", filtered)
     connection = endpoint(response("interpret_request", preference="clearance"), DETOUR,
                           INTERPRET, response("interpret_request", preference="shortest"), DIRECT, DETOUR)
     monkeypatch.setenv("LLM_PROVIDER", "ollama")
@@ -488,6 +508,8 @@ def test_fastest_after_clearance_retries_empty_decision(endpoint, tmp_path, monk
     calls = payloads(connection)
     assert "retry_feedback" in context(calls[3])
     assert context(calls[4])["scene"]["preference"] == "shortest"
+    allowed = calls[5]["format"]["properties"]["arguments"]["properties"]["strategy"]["enum"]
+    assert ("direct" in allowed) == (filtered == "0")
     first, second = [json.loads((tmp_path / f"{pref}.json").read_text())
                      for pref in ("clearance", "shortest")]
     assert first["constraints_applied"] == second["constraints_applied"]
@@ -578,3 +600,44 @@ def test_clearance_alias_does_not_constrain_other_intents(endpoint, instruction,
     endpoint(response("interpret_request", **updates))
     active = interpret_request(instruction, SCENE, DATASETS, OllamaProvider())
     assert active == SCENE.model_copy(update=updates)
+
+
+@pytest.mark.parametrize("previous", ["shortest", "clearance"])
+def test_obstacle_shorthand_recovers_from_empty_update(endpoint, previous):
+    request = "now introduce obstacle B and find the shortest route"
+    scene = SCENE.model_copy(update={"preference": previous})
+    connection = endpoint(INTERPRET, response("interpret_request", obstacle_case="B", preference="shortest"),
+                          DIRECT, DETOUR)
+    state = run_agent(request, scene, DATASETS, OllamaProvider())
+    calls = payloads(connection)
+    grammar = calls[0]["format"]["properties"]["arguments"]
+    assert set(grammar["required"]) == {"obstacle_case", "preference"}
+    assert context(calls[0])["request"] == request
+    assert "retry_feedback" in context(calls[1])
+    assert [o["id"] for o in context(calls[2])["scene"]["obstacles"]] == ["O1", "O2"]
+    assert state.scene == SCENE.model_copy(update={"obstacles": load_scene(DATASETS / "case_b.json").obstacles})
+    assert state.attempts == 2 and len(state.selected) == 3
+    # The 9 m ceiling still permits the overflight. O2 blocks the low-y bypass.
+    batch = state.history[-1]
+    assert batch.summary()["valid"] == 9
+    bypass = (scene.start, (1, 0, 2), (9, 0, 2), scene.goal)
+    assert any(r.waypoints == bypass and "obstacle_clearance" in r.failed_checks for r in batch.reports)
+
+
+def test_missing_obstacle_update_never_plans_with_old_scene(endpoint):
+    connection = endpoint(*[INTERPRET] * 4)
+    with pytest.raises(ModelResponseError) as error:
+        run_agent("Introduce obstacle B.", SCENE, DATASETS, OllamaProvider())
+    assert error.value.attempts == 0 and connection.call_count == 4
+
+
+@pytest.mark.parametrize("request_text", [
+    "Don't add obstacle B.", "Introduce obstacle O2.", "Increase obstacle clearance to 2 m.",
+    "Use case B obstacles and limit altitude to 4 m.", "Add obstacle B and obstacle C.",
+])
+def test_shorthand_does_not_force_unrelated_or_mixed_requests(endpoint, request_text):
+    connection = endpoint(INTERPRET)
+    interpret_request(request_text, SCENE, DATASETS, OllamaProvider())
+    schema = payloads(connection)[0]["format"]["properties"]["arguments"]
+    assert "obstacle_case" not in schema.get("required", [])
+    assert "max_altitude" in schema["properties"]

@@ -45,9 +45,9 @@ def _route(scene: Scene, report: RouteValidation, rank: int) -> dict:
     route = {
         "id": f"R{rank}",
         "rank": rank,
-        "waypoints": [list(point) for point in report.waypoints],
         "length_m": round(report.length_m, 3),
         "min_clearance_m": round(gap, 3) if gap is not None else round(scene.clearance, 3),
+        "waypoints": [list(point) for point in report.waypoints],
         "validation": {
             "status": "valid",
             "checks": {"obstacle_clearance": True, "bounds": True, "altitude": True, "distance": True},
@@ -122,4 +122,8 @@ def build_result(state: AgentState) -> dict:
 def encode_result(result: dict) -> str:
     """Reject non-finite numbers and invalid output before touching the result file."""
     VALIDATOR.validate(result)
-    return json.dumps(result, allow_nan=False, indent=2) + "\n"
+    # Put the decision before long waypoint arrays without changing the schema.
+    first = ("schema_version", "scene_id", "status", "request", "preference",
+             "recommended_route_id", "explanation", "shortfall", "error", "attempts", "max_attempts")
+    overview = {key: result[key] for key in first if key in result}
+    return json.dumps(overview | result, allow_nan=False, indent=2) + "\n"

@@ -1,0 +1,12 @@
+{"time":"2026-12-17T12:46:05.818025+00:00","event":"request_started","chooser":"OllamaProvider"}
+{"time":"2026-12-17T12:46:05.819331+00:00","event":"model_call","available_tools":["interpret_request"],"retry":0}
+{"time":"2026-12-17T12:46:13.912364+00:00","event":"tool_call","tool":"interpret_request","retry":0}
+{"time":"2026-12-17T12:46:13.912479+00:00","event":"tool_result","tool":"interpret_request","preference":"shortest","max_altitude":9.0,"max_distance":30.0,"clearance":0.5,"obstacles":1}
+{"time":"2026-12-17T12:46:13.913522+00:00","event":"model_call","available_tools":["generate_routes","check_feasibility"],"retry":0}
+{"time":"2026-12-17T12:46:23.229157+00:00","event":"tool_call","tool":"generate_routes","retry":0,"strategy":"direct"}
+{"time":"2026-12-17T12:46:23.229368+00:00","event":"validation","attempt":1,"candidate":1,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":8.0,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:23.229516+00:00","event":"tool_result","tool":"generate_routes","attempt":1,"strategy":"direct","candidates":1,"valid":0,"failed_checks":{"obstacle_clearance":1},"selected":0}
+{"time":"2026-12-17T12:46:23.229556+00:00","event":"automatic_check","tool":"check_feasibility","attempt":1}
+{"time":"2026-12-17T12:46:23.230159+00:00","event":"tool_call","tool":"check_feasibility","retry":0}
+{"time":"2026-12-17T12:46:23.230567+00:00","event":"tool_result","tool":"check_feasibility","proof":"WALL_SEPARATES_START_GOAL"}
+{"time":"2026-12-17T12:46:23.230663+00:00","event":"decision","summary":"Infeasibility proven by WALL_SEPARATES_START_GOAL.","attempts":1,"ranked_routes":[]}

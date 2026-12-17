@@ -14,9 +14,11 @@ import run
 from agent.errors import ProviderError
 from agent.tools import ToolCall
 from navigation.distinctness import are_distinct
-from navigation.ranking import rank_routes
+from navigation.feasibility import prove_infeasible
 from navigation.scene import load_scene
 from navigation.validator import validate_route
+from tests.compare_providers import CASES
+from tests.live_ollama_robustness import check_result
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,18 +69,22 @@ def check_routes(result, scene):
         paths.append(report.waypoints)
 
 
-def test_saved_case_a_result_matches_scene_and_ranking():
-    result = json.loads((ROOT / "results/result_A.json").read_text(encoding="utf-8"))
-    SCHEMA.validate(result)
-    scene = load_scene(A)
-    assert result["scene_id"] == scene.id and result["request"] == REQUEST
-    assert result["status"] == "ok" and result["preference"] == "shortest"
-    check_routes(result, scene)
+@pytest.mark.parametrize("key", CASES)
+def test_submitted_result(key):
+    case = CASES[key]
+    result = json.loads((ROOT / "results" / f"result_{key}.json").read_text(encoding="utf-8"))
+    check_result(case, result)
+    scene = case.expected()
+    if case.proof:
+        proof = prove_infeasible(scene)
+        assert proof and result["shortfall"] == {
+            "kind": "proven", "code": proof.code, "reason": proof.reason,
+        }
+    else:
+        assert [route["id"] for route in result["routes"]] == ["R1", "R2", "R3"]
     for rejected in result.get("rejected_routes", []):
         report = validate_route(scene, rejected["waypoints"])
         assert not report.valid and list(report.failed_checks) == rejected["failed_checks"]
-    reports = [validate_route(scene, route["waypoints"]) for route in result["routes"]]
-    assert reports == rank_routes(reports, scene.preference)
 
 
 def test_assignment_sequence(invoke, tmp_path):
@@ -276,3 +282,13 @@ def test_unwritable_output_returns_nonzero_and_preserves_session(tmp_path, monke
     assert run.main(["--scene", str(A), "--request", REQUEST, "--out", str(tmp_path),
                      "--session", str(session)]) != 0
     assert not session.exists()
+
+
+def test_missing_shorthand_case_preserves_session(invoke, tmp_path):
+    session = tmp_path / "session.json"
+    invoke([interpret(), DETOUR], session=session)
+    before = session.read_bytes()
+    result = invoke([interpret(obstacle_case="Z")], request="Introduce obstacle Z.", session=session)
+    assert result["status"] == "error" and result["attempts"] == 0
+    assert "case_z.json" in result["error"]["message"]
+    assert session.read_bytes() == before

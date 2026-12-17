@@ -1,8 +1,13 @@
 {
   "schema_version": "1.0",
   "scene_id": "A",
+  "status": "ok",
   "request": "Find three routes and recommend the shortest.",
   "preference": "shortest",
+  "recommended_route_id": "R1",
+  "explanation": "R1 ranks first under the shortest preference. It measures 10.071 m with 0.500 m minimum clearance.",
+  "attempts": 2,
+  "max_attempts": 12,
   "constraints_applied": {
     "start": [
       1.0,
@@ -25,6 +30,8 @@
     {
       "id": "R1",
       "rank": 1,
+      "length_m": 10.071,
+      "min_clearance_m": 0.5,
       "waypoints": [
         [
           1.0,
@@ -47,8 +54,6 @@
           2.0
         ]
       ],
-      "length_m": 10.071,
-      "min_clearance_m": 0.5,
       "validation": {
         "status": "valid",
         "checks": {
@@ -62,6 +67,8 @@
     {
       "id": "R2",
       "rank": 2,
+      "length_m": 10.071,
+      "min_clearance_m": 0.5,
       "waypoints": [
         [
           1.0,
@@ -84,8 +91,6 @@
           2.0
         ]
       ],
-      "length_m": 10.071,
-      "min_clearance_m": 0.5,
       "validation": {
         "status": "valid",
         "checks": {
@@ -99,6 +104,8 @@
     {
       "id": "R3",
       "rank": 3,
+      "length_m": 11.602,
+      "min_clearance_m": 0.5,
       "waypoints": [
         [
           1.0,
@@ -121,8 +128,6 @@
           2.0
         ]
       ],
-      "length_m": 11.602,
-      "min_clearance_m": 0.5,
       "validation": {
         "status": "valid",
         "checks": {
@@ -134,9 +139,6 @@
       }
     }
   ],
-  "recommended_route_id": "R1",
-  "attempts": 1,
-  "max_attempts": 12,
   "rejected_routes": [
     {
       "id": "X1",
@@ -144,11 +146,6 @@
         [
           1.0,
           5.0,
-          2.0
-        ],
-        [
-          5.0,
-          2.5,
           2.0
         ],
         [
@@ -171,7 +168,7 @@
         ],
         [
           5.0,
-          7.5,
+          2.5,
           2.0
         ],
         [
@@ -194,8 +191,8 @@
         ],
         [
           5.0,
-          5.0,
-          1.0
+          7.5,
+          2.0
         ],
         [
           9.0,
@@ -218,7 +215,7 @@
         [
           5.0,
           5.0,
-          5.5
+          1.0
         ],
         [
           9.0,
@@ -232,6 +229,29 @@
     },
     {
       "id": "X5",
+      "waypoints": [
+        [
+          1.0,
+          5.0,
+          2.0
+        ],
+        [
+          5.0,
+          5.0,
+          5.5
+        ],
+        [
+          9.0,
+          5.0,
+          2.0
+        ]
+      ],
+      "failed_checks": [
+        "obstacle_clearance"
+      ]
+    },
+    {
+      "id": "X6",
       "waypoints": [
         [
           1.0,
@@ -258,7 +278,5 @@
         "obstacle_clearance"
       ]
     }
-  ],
-  "status": "ok",
-  "explanation": "R1 ranks first under the shortest preference. It measures 10.071 m with 0.500 m minimum clearance."
+  ]
 }

@@ -1,0 +1,151 @@
+[
+  {
+    "case": "A",
+    "provider": "ollama",
+    "model": "qwen3:4b",
+    "passed": true,
+    "seconds": 53.201,
+    "calls": 3,
+    "retries": 0,
+    "strategies": [
+      "direct",
+      "detour"
+    ],
+    "repeats": 0,
+    "status": "ok",
+    "attempts": 2,
+    "preference": "shortest",
+    "recommended": "R1",
+    "length_m": 10.071,
+    "min_clearance_m": 0.5
+  },
+  {
+    "case": "A",
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "passed": true,
+    "seconds": 3.279,
+    "calls": 3,
+    "retries": 0,
+    "strategies": [
+      "detour"
+    ],
+    "repeats": 0,
+    "status": "ok",
+    "attempts": 1,
+    "preference": "shortest",
+    "recommended": "R1",
+    "length_m": 10.071,
+    "min_clearance_m": 0.5
+  },
+  {
+    "case": "B",
+    "provider": "ollama",
+    "model": "qwen3:4b",
+    "passed": true,
+    "seconds": 28.33,
+    "calls": 3,
+    "retries": 0,
+    "strategies": [
+      "direct",
+      "detour"
+    ],
+    "repeats": 0,
+    "status": "ok",
+    "attempts": 2,
+    "preference": "shortest",
+    "recommended": "R1",
+    "length_m": 10.071,
+    "min_clearance_m": 0.5
+  },
+  {
+    "case": "B",
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "passed": true,
+    "seconds": 5.136,
+    "calls": 3,
+    "retries": 0,
+    "strategies": [
+      "detour"
+    ],
+    "repeats": 0,
+    "status": "ok",
+    "attempts": 1,
+    "preference": "shortest",
+    "recommended": "R1",
+    "length_m": 10.071,
+    "min_clearance_m": 0.5
+  },
+  {
+    "case": "B_clearance",
+    "provider": "ollama",
+    "model": "qwen3:4b",
+    "passed": true,
+    "seconds": 32.336,
+    "calls": 3,
+    "retries": 0,
+    "strategies": [
+      "astar",
+      "detour"
+    ],
+    "repeats": 0,
+    "status": "ok",
+    "attempts": 2,
+    "preference": "clearance",
+    "recommended": "R1",
+    "length_m": 18.0,
+    "min_clearance_m": 3.0
+  },
+  {
+    "case": "B_clearance",
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "passed": true,
+    "seconds": 2.868,
+    "calls": 3,
+    "retries": 0,
+    "strategies": [
+      "detour"
+    ],
+    "repeats": 0,
+    "status": "ok",
+    "attempts": 1,
+    "preference": "clearance",
+    "recommended": "R1",
+    "length_m": 18.0,
+    "min_clearance_m": 3.0
+  },
+  {
+    "case": "C",
+    "provider": "ollama",
+    "model": "qwen3:4b",
+    "passed": true,
+    "seconds": 17.413,
+    "calls": 2,
+    "retries": 0,
+    "strategies": [
+      "direct"
+    ],
+    "repeats": 0,
+    "status": "infeasible",
+    "attempts": 1,
+    "preference": "shortest",
+    "proof": "WALL_SEPARATES_START_GOAL"
+  },
+  {
+    "case": "C",
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "passed": true,
+    "seconds": 2.435,
+    "calls": 2,
+    "retries": 0,
+    "strategies": [],
+    "repeats": 0,
+    "status": "infeasible",
+    "attempts": 0,
+    "preference": "shortest",
+    "proof": "WALL_SEPARATES_START_GOAL"
+  }
+]

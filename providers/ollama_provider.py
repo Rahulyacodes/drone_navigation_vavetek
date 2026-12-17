@@ -11,8 +11,9 @@ from urllib.parse import urlsplit
 from jsonschema import Draft202012Validator
 
 from agent.errors import ModelResponseError, ProviderError, TemporaryProviderError
+from agent.intent import PREFERENCE_ONLY
 from agent.prompts import PLAN, SPEED_GUIDANCE
-from agent.tools import ToolCall
+from agent.tools import ToolCall, filter_strategies
 
 
 EXTRACT = """Extract explicit changes from the navigation request. Return only changed
@@ -44,18 +45,6 @@ RANKING = re.compile(
     r"widest|greatest|largest|biggest|fewest|farthest|furthest|maximi[sz]e|minimi[sz]e|"
     r"(?:max(?:imum)?|more|most|greater|higher)\s+(?:clearance|gap|separation|space)|"
     r"(?:min(?:imum)?|least|less)\s+(?:distance|length)|as far as possible)\b", re.I,
-)
-# Only a standalone choice can exclude all other edits. Mixed or negated
-# requests still use the full interpretation schema.
-PREFERENCE_ONLY = re.compile(
-    r"(?:(?:please|now)[,\s]+)*(?:(?:give|show|find|recommend|pick|choose|prefer)"
-    r"(?:\s+me)?\s+)?(?:(?:a|the)\s+)?"
-    r"(?:(?:route|path|option|one)\s+with\s+(?:the\s+)?)?"
-    r"(?:(?P<shortest>shortest|fastest|quickest)|"
-    r"(?P<clearance>(?:max(?:imum)?|greatest|widest|largest|biggest|maximi[sz]e)"
-    r"\s+(?:minimum\s+)?(?:clearance|gap|separation)))"
-    r"(?:\s+(?:route|path|option|one))?(?:\s+(?:among|of)\s+all)?(?:[,\s]+please)?[.!?]*",
-    re.I,
 )
 LIMIT_FIELDS = {
     "max_altitude": re.compile(r"\b(altitude|ceiling|height|higher|high|below)\b", re.I),
@@ -244,12 +233,14 @@ def _parse(raw: bytes, schema: dict) -> ToolCall:
 class OllamaProvider:
     model: str = "qwen3:4b"
     base_url: str = "http://127.0.0.1:11434"
+    filtered_search: bool = True
 
     @classmethod
     def from_env(cls) -> "OllamaProvider":
         return cls(
             model=os.getenv("OLLAMA_MODEL", cls.model).strip(),
             base_url=os.getenv("OLLAMA_BASE_URL", cls.base_url).strip(),
+            filtered_search=os.getenv("OLLAMA_FILTER_STRATEGIES", "1").strip() != "0",
         )
 
     def __post_init__(self) -> None:
@@ -267,6 +258,8 @@ class OllamaProvider:
     def choose_tool(self, context: dict, tools: list[dict]) -> ToolCall:
         if not tools:
             raise ProviderError("No tools available")
+        if self.filtered_search:
+            tools = filter_strategies(context, tools)
         payload = _payload(self.model, context, tools)
         call = _parse(self._post(payload), payload["format"])
         if call.name == "interpret_request":
