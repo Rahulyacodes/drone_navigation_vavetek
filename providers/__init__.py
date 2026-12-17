@@ -2,13 +2,16 @@
 
 import os
 
-from agent.turn import ToolChooser
+from agent.errors import ProviderError
 
-from .openai_provider import OpenAIProvider, ProviderError
+from .ollama_provider import OllamaProvider
+from .openai_provider import OpenAIProvider
 
 
-def configured_provider() -> ToolChooser:
+def configured_provider() -> OpenAIProvider | OllamaProvider:
     provider = os.getenv("LLM_PROVIDER", "openai").strip().lower()
     if provider == "openai":
         return OpenAIProvider.from_env()
-    raise ProviderError("Unsupported LLM_PROVIDER")
+    if provider == "ollama":
+        return OllamaProvider.from_env()
+    raise ProviderError("Unsupported LLM_PROVIDER. Choose openai or ollama.")

@@ -6,14 +6,19 @@ from unittest.mock import Mock
 import pytest
 from jsonschema import Draft202012Validator
 
+from agent.console import main as console_main
 from agent.errors import ModelResponseError, ProviderError, TemporaryProviderError
 from agent.intent import interpret_request
 from agent.loop import run_agent
 from agent.results import build_result, encode_result
+from agent.session import load_session
 from agent.state import AgentState
 from agent.tools import tool_definitions
 from navigation.scene import load_scene
+from providers import configured_provider
 from providers.ollama_provider import OllamaProvider
+from providers.openai_provider import OpenAIProvider
+from run import main as cli_main
 from tests import live_ollama_agent, live_ollama_robustness
 
 
@@ -62,6 +67,59 @@ def payloads(connection):
 
 def context(payload):
     return json.loads(payload["messages"][1]["content"].removesuffix("\n/no_think"))
+
+
+def test_provider_switch_uses_only_selected_configuration(monkeypatch):
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "offline-key")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("OPENAI_MODEL", "hosted")
+    monkeypatch.setenv("OLLAMA_MODEL", "local")
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11435")
+    default = configured_provider()
+    assert isinstance(default, OpenAIProvider) and default.model == "hosted"
+    monkeypatch.setenv("LLM_PROVIDER", " Ollama ")
+    assert configured_provider() == OllamaProvider("local", "http://localhost:11435")
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    assert configured_provider() == default
+
+
+def test_ollama_console_resumes_cli_session_without_key(endpoint, monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    connection = endpoint(response("interpret_request", obstacle_case="B", max_altitude=4), DETOUR,
+                          response("interpret_request", preference="clearance"), DETOUR)
+    session, out = tmp_path / "session.json", tmp_path / "result.json"
+    assert cli_main(["--scene", str(DATASETS / "case_a.json"), "--session", str(session),
+                     "--request", "Use case B obstacles and limit altitude to 4 m.",
+                     "--out", str(out)]) == 0
+    result = json.loads(out.read_text())
+    assert result["status"] == "ok" and result["constraints_applied"]["obstacle_ids"] == ["O1", "O2"]
+    monkeypatch.setattr("sys.argv", ["agent.console", "--session", str(session)])
+    commands = iter(["Prefer the greatest clearance.", "/quit"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(commands))
+    console_main()
+    resumed = load_session(session)
+    assert resumed.preference == "clearance" and resumed.max_altitude == 4
+    assert len(resumed.obstacles) == 2
+    output = capsys.readouterr().out
+    assert "Provider Ollama" in output and "qwen3:4b" in output
+    assert "Rank 1 (recommended)" in output
+    assert connection.call_count == 4
+    assert all(p["model"] == "qwen3:4b" and "format" in p for p in payloads(connection))
+
+
+def test_local_failure_does_not_fall_back_to_hosted_api(endpoint, monkeypatch, tmp_path):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setattr(OpenAIProvider, "_post", lambda *_: pytest.fail("Unexpected hosted call"))
+    connection = endpoint(404)
+    out = tmp_path / "error.json"
+    assert cli_main(["--scene", str(DATASETS / "case_a.json"), "--request", STATE.request,
+                     "--out", str(out)]) == 0
+    result = json.loads(out.read_text())
+    assert result["error"]["code"] == "LLM_FAILURE" and "Ollama" in result["error"]["message"]
+    connection.assert_called_once()
 
 
 def test_complete_agent_with_rejection_and_feedback(endpoint):

@@ -1,11 +1,10 @@
 # Autonomous 3D Navigation Agent
 
 The navigation engine loads scenes, checks feasibility, generates and validates
-candidate routes, and selects up to three alternatives. The agent uses an
-OpenAI-compatible model to interpret a request and choose navigation tools.
-The command-line interface and interactive console share the same agent
-and optional session files. The local Ollama adapter can run the same
-agent loop through the [local agent check](#local-agent-check).
+candidate routes, and selects up to three alternatives. A local Ollama model
+or an OpenAI-compatible provider interprets requests and chooses navigation
+tools. The evaluator CLI and interactive console share the same provider
+setting, agent loop and optional session files.
 
 ## Setup
 
@@ -28,12 +27,26 @@ after creating the environment and whenever `requirements.txt` changes.
 python -m pip install -r requirements.txt
 ```
 
+## Choose a provider
+
+Set `LLM_PROVIDER` before starting the CLI or console. The program reads
+environment variables directly. [.env.example](.env.example) lists the
+settings for reference and is not loaded automatically.
+
+| `LLM_PROVIDER` | Setup |
+| --- | --- |
+| `ollama` | Run Ollama locally with `qwen3:4b` installed. No API key is required. `OLLAMA_MODEL` and `OLLAMA_BASE_URL` override the local defaults. |
+| `openai` (default) | Set `OPENAI_API_KEY`. Set `OPENAI_BASE_URL` and `OPENAI_MODEL` to use another compatible endpoint such as Groq. |
+
+For example, in Fish, select local inference for this shell with
+`set -gx LLM_PROVIDER ollama`. In Bash or Zsh use `export LLM_PROVIDER=ollama`.
+To switch back, set the same variable to `openai` and restart the program.
+A local provider failure never triggers a hosted request.
+
 ## Evaluator command
 
-Configure the provider in the shell once. The OpenAI-compatible adapter
-uses `LLM_PROVIDER=openai`, `OPENAI_BASE_URL`, `OPENAI_MODEL` and
-`OPENAI_API_KEY`. See [.env.example](.env.example) for the defaults.
-The program reads environment variables directly and never prompts for a key.
+After selecting a provider, use the same command for either model.
+The evaluator never prompts for a key.
 
 ```sh
 python run.py --scene datasets/case_a.json --request "Find three routes and recommend the shortest." --out result.json
@@ -91,8 +104,15 @@ runs. The four evaluation commands above replace the specified output files.
 
 ## Try your own navigation requests
 
-From the project root, start the interactive console with the same Groq model
-used for the live Case A test. Enter your Groq key at the hidden prompt or set
+From the project root, run the console with local Qwen for one session.
+The opening line shows the selected provider and model.
+
+```sh
+env LLM_PROVIDER=ollama .venv/bin/python -m agent.console
+```
+
+The explicit `--groq` shortcut overrides `LLM_PROVIDER` for this command.
+Enter your Groq key at the hidden prompt or set
 `GROQ_API_KEY` in your shell. The console does not save it.
 
 ```sh
@@ -130,7 +150,7 @@ list commands. Each successful request carries the active scene forward in
 memory. By default, exiting discards changes. Input datasets stay intact.
 
 Pass `--scene path/to/scene.json` to start with another dataset. Omit
-`--groq` to use the provider configured in the shell as described below.
+`--groq` to use the [configured provider](#choose-a-provider).
 
 ### Resume a session
 
@@ -336,7 +356,7 @@ Python. The next decision sees counts, failed checks and ranked metrics.
 Planning stops at three distinct routes, a proof of infeasibility or 12
 attempts. An exhausted budget alone cannot prove infeasibility.
 
-## OpenAI-compatible decision loop
+## Agent decision loop
 
 `agent.loop.run_agent(request, scene, scene_dir, model)` first asks the model
 to extract requested changes to the preference, altitude, distance, clearance
@@ -468,8 +488,8 @@ summaries of previous attempts.
 
 `OLLAMA_BASE_URL` defaults to `http://127.0.0.1:11434` and accepts local HTTP
 origins only. `OLLAMA_MODEL` defaults to `qwen3:4b`. The adapter uses a
-4,096-token context and a 256-token response limit. The evaluator CLI and
-console still use the OpenAI-compatible adapter at this stage.
+4,096-token context and a 256-token response limit. The opt-in local tests
+select Ollama directly, independently of the shell's provider setting.
 
 The local adapter filters repeated settings and unintended changes on common
 English follow-ups. For instance, a distance cap alone should preserve the
@@ -556,8 +576,8 @@ reason, token count and response field sizes. It omits raw thinking text.
 The final memory figures come from the [Ollama running models API](https://docs.ollama.com/api/ps).
 They describe the loaded model, not total system RAM usage. The check uses
 Ollama's [native chat API](https://docs.ollama.com/api/chat) with thinking and
-streaming disabled and a 4,096-token context. It does not enable Ollama in
-the evaluator CLI.
+streaming disabled and a 4,096-token context. The probe leaves the shell's
+provider setting unchanged.
 
 ## Offline tests
 

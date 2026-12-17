@@ -243,7 +243,19 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   with no retries. Nineteen requests returned three distinct valid routes
   each and five returned proofs of infeasibility.
 
-## Next
+## Step 10.4 — Provider selection, 17 December 2026
 
-Enable provider selection in the evaluator CLI and interactive console,
-then measure performance.
+- The evaluator CLI and interactive console now share the `LLM_PROVIDER`
+  setting. `ollama` selects local structured JSON without a key. The default
+  `openai` selects the compatible API client. The explicit console shortcut
+  `--groq` still overrides the environment.
+- The console prints the selected provider and model at startup. Confirmed
+  local startup without API keys. The default and local configurations each
+  passed all 364 offline tests and 6 subtests. Simulated HTTP responses
+  verified that the console can resume a CLI session and that a local error
+  never sends the request to the hosted API.
+- Verified the user's local console run with Qwen3 4B. The log shows six
+  model calls and five planning attempts in 55.33 s. Replaying the strategies
+  reproduced the same three ranked routes. The first three A* calls returned
+  the same path. The scene already preferred shortest, so the run does not
+  establish whether "fastest" switches the preference from clearance.
