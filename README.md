@@ -164,7 +164,9 @@ python run.py --scene datasets/case_c.json --request "Find three routes and reco
 
 </details>
 
-**Both models passed 4/4** with identical rankings and zero retries. Mean time per request was 32.82 s locally and 3.43 s on Groq in this run.
+**Both models passed 4/4** with identical rankings and zero retries. In this run, requests averaged **32.82 s locally** and **3.43 s on Groq**.
+
+**Why the local run took longer** · The test laptop had an Intel Core i5-10310U (4 cores, 8 threads), 16 GB RAM and Intel UHD integrated graphics. Ollama ran Qwen entirely on the CPU. Each request needed two or three model calls, so their processing times added up.
 
 Run `python -m tests.compare_providers` with Ollama running to repeat all eight requests. It asks for a Groq key unless `GROQ_API_KEY` is set, uses hosted quota and saves both runs in `evaluations/`.
 
@@ -172,16 +174,14 @@ Run `python -m tests.compare_providers` with Ollama running to repeat all eight 
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[Request and scene] --> B[LLM chooses a tool]
-    B --> C[Python runs the tool]
-    C -->|Try another strategy| B
-    C -->|Done| D[JSON result and log]
-```
+![The LLM chooses a feasibility check or route generation. Python sends feedback until it finds three distinct valid routes, proves infeasibility or reaches 12 attempts.](docs/workflow.svg)
 
-The [agent](agent/loop.py) applies only requested changes. Groq chooses tools through native function calls and Qwen through structured JSON. Python checks feasibility or generates routes using a straight line, detours or A* search. Rejections guide the next choice. Failed calls allow up to three retries.
+The [agent](agent/loop.py) can try a straight path, detours or A* search. A rejected route helps the model choose its next strategy. A failed tool call allows up to three retries.
 
 Python [checks entire segments](navigation/validator.py) against obstacles, bounds, altitude and distance limits. It [ranks distinct routes](navigation/ranking.py) by length or clearance. Ties within 0.001 m use the other metric, then fewer waypoints, then coordinate order.
 
 **Assumptions and limits** · The drone is a point moving at constant speed. Distances are in metres. Check `constraints_applied` for misunderstood requests. Search can miss better paths. After 12 attempts, one or two routes give `partial` and none gives `not_found`. Only a [geometric proof](navigation/feasibility.py) permits `infeasible`.
+
+## Local LLM approach
+
+In our tests, **Qwen3 4B** hit the 512-token limit without returning a native tool call. We gave [Ollama](providers/ollama_provider.py) a JSON schema so Qwen returns just the tool name and arguments. Python validates the choice and runs the tool.
