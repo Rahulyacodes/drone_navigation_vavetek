@@ -7,6 +7,20 @@ import pytest
 from tests import compare_providers as compare
 
 
+def test_saved_comparison_matches_execution_logs():
+    root = compare.ROOT / "benchmarks"
+    rows = json.loads((root / "comparison.json").read_text(encoding="utf-8"))
+    for key, case in compare.CASES.items():
+        groq = root / "groq" / "results" / f"result_{key}.json"
+        compare.check_result(case, json.loads(groq.read_text(encoding="utf-8")))
+        for provider in ("ollama", "groq"):
+            row, = [r for r in rows if r["case"] == key and r["provider"] == provider]
+            log = root / provider / "logs" / f"result_{key}.jsonl"
+            stats = compare.summarize_log(log)
+            assert row["passed"] and row["attempts"] == len(stats["strategies"])
+            assert all(row[field] == value for field, value in stats.items())
+
+
 @pytest.fixture
 def isolated_run(tmp_path, monkeypatch):
     # Keep the real CLI, provider selection, schemas and planner. Replace only

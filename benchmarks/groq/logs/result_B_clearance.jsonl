@@ -1,0 +1,25 @@
+{"time":"2026-12-17T12:46:02.703105+00:00","event":"request_started","chooser":"OpenAIProvider"}
+{"time":"2026-12-17T12:46:02.704582+00:00","event":"model_call","available_tools":["interpret_request"],"retry":0}
+{"time":"2026-12-17T12:46:04.025746+00:00","event":"tool_call","tool":"interpret_request","retry":0}
+{"time":"2026-12-17T12:46:04.026011+00:00","event":"tool_result","tool":"interpret_request","preference":"clearance","max_altitude":4.0,"max_distance":30.0,"clearance":0.5,"obstacles":2}
+{"time":"2026-12-17T12:46:04.028040+00:00","event":"model_call","available_tools":["generate_routes","check_feasibility"],"retry":0}
+{"time":"2026-12-17T12:46:04.744748+00:00","event":"tool_call","tool":"check_feasibility","retry":0}
+{"time":"2026-12-17T12:46:04.745197+00:00","event":"tool_result","tool":"check_feasibility","proof":null}
+{"time":"2026-12-17T12:46:04.746004+00:00","event":"model_call","available_tools":["generate_routes"],"retry":0}
+{"time":"2026-12-17T12:46:05.563243+00:00","event":"tool_call","tool":"generate_routes","retry":0,"strategy":"detour"}
+{"time":"2026-12-17T12:46:05.565873+00:00","event":"validation","attempt":1,"candidate":1,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":9.434,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:05.565999+00:00","event":"validation","attempt":1,"candidate":2,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":9.434,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:05.566109+00:00","event":"validation","attempt":1,"candidate":3,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":8.246,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:05.566179+00:00","event":"validation","attempt":1,"candidate":4,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":8.246,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:05.566240+00:00","event":"validation","attempt":1,"candidate":5,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":18.77,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:05.566317+00:00","event":"validation","attempt":1,"candidate":6,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":18.0,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:05.566377+00:00","event":"validation","attempt":1,"candidate":7,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":18.77,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:05.566435+00:00","event":"validation","attempt":1,"candidate":8,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":12.0,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:05.566495+00:00","event":"validation","attempt":1,"candidate":9,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":12.0,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:05.566552+00:00","event":"validation","attempt":1,"candidate":10,"valid":true,"failed_checks":[],"length_m":18.77,"min_clearance_m":3.0}
+{"time":"2026-12-17T12:46:05.566608+00:00","event":"validation","attempt":1,"candidate":11,"valid":true,"failed_checks":[],"length_m":18.0,"min_clearance_m":3.0}
+{"time":"2026-12-17T12:46:05.566662+00:00","event":"validation","attempt":1,"candidate":12,"valid":true,"failed_checks":[],"length_m":18.77,"min_clearance_m":3.0}
+{"time":"2026-12-17T12:46:05.566718+00:00","event":"validation","attempt":1,"candidate":13,"valid":true,"failed_checks":[],"length_m":10.071,"min_clearance_m":0.5}
+{"time":"2026-12-17T12:46:05.566775+00:00","event":"validation","attempt":1,"candidate":14,"valid":true,"failed_checks":[],"length_m":10.071,"min_clearance_m":0.5}
+{"time":"2026-12-17T12:46:05.570737+00:00","event":"tool_result","tool":"generate_routes","attempt":1,"strategy":"detour","candidates":14,"valid":5,"failed_checks":{"obstacle_clearance":9},"selected":3}
+{"time":"2026-12-17T12:46:05.570989+00:00","event":"decision","summary":"Found three distinct valid routes. Rank 1 under the clearance preference measures 18.000 m with 3.000 m minimum clearance.","attempts":1,"ranked_routes":[{"length_m":18.0,"min_clearance_m":3.0},{"length_m":18.77,"min_clearance_m":3.0},{"length_m":18.77,"min_clearance_m":3.0}]}

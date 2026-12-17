@@ -1,0 +1,26 @@
+{"time":"2026-12-17T12:45:30.094512+00:00","event":"request_started","chooser":"OllamaProvider"}
+{"time":"2026-12-17T12:45:30.095749+00:00","event":"model_call","available_tools":["interpret_request"],"retry":0}
+{"time":"2026-12-17T12:45:37.878938+00:00","event":"tool_call","tool":"interpret_request","retry":0}
+{"time":"2026-12-17T12:45:37.879047+00:00","event":"tool_result","tool":"interpret_request","preference":"clearance","max_altitude":4.0,"max_distance":30.0,"clearance":0.5,"obstacles":2}
+{"time":"2026-12-17T12:45:37.879954+00:00","event":"model_call","available_tools":["generate_routes","check_feasibility"],"retry":0}
+{"time":"2026-12-17T12:45:48.013952+00:00","event":"tool_call","tool":"generate_routes","retry":0,"strategy":"astar"}
+{"time":"2026-12-17T12:45:48.020225+00:00","event":"validation","attempt":1,"candidate":1,"valid":true,"failed_checks":[],"length_m":10.071,"min_clearance_m":0.5}
+{"time":"2026-12-17T12:45:48.020415+00:00","event":"tool_result","tool":"generate_routes","attempt":1,"strategy":"astar","candidates":1,"valid":1,"failed_checks":{},"selected":1}
+{"time":"2026-12-17T12:45:48.021008+00:00","event":"model_call","available_tools":["generate_routes","check_feasibility"],"retry":0}
+{"time":"2026-12-17T12:46:02.427166+00:00","event":"tool_call","tool":"generate_routes","retry":0,"strategy":"detour"}
+{"time":"2026-12-17T12:46:02.428211+00:00","event":"validation","attempt":2,"candidate":1,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":9.434,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:02.428252+00:00","event":"validation","attempt":2,"candidate":2,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":9.434,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:02.428290+00:00","event":"validation","attempt":2,"candidate":3,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":8.246,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:02.428313+00:00","event":"validation","attempt":2,"candidate":4,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":8.246,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:02.428333+00:00","event":"validation","attempt":2,"candidate":5,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":18.77,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:02.428351+00:00","event":"validation","attempt":2,"candidate":6,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":18.0,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:02.428369+00:00","event":"validation","attempt":2,"candidate":7,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":18.77,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:02.428387+00:00","event":"validation","attempt":2,"candidate":8,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":12.0,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:02.428404+00:00","event":"validation","attempt":2,"candidate":9,"valid":false,"failed_checks":["obstacle_clearance"],"length_m":12.0,"min_clearance_m":0.0}
+{"time":"2026-12-17T12:46:02.428421+00:00","event":"validation","attempt":2,"candidate":10,"valid":true,"failed_checks":[],"length_m":18.77,"min_clearance_m":3.0}
+{"time":"2026-12-17T12:46:02.428439+00:00","event":"validation","attempt":2,"candidate":11,"valid":true,"failed_checks":[],"length_m":18.0,"min_clearance_m":3.0}
+{"time":"2026-12-17T12:46:02.428456+00:00","event":"validation","attempt":2,"candidate":12,"valid":true,"failed_checks":[],"length_m":18.77,"min_clearance_m":3.0}
+{"time":"2026-12-17T12:46:02.428473+00:00","event":"validation","attempt":2,"candidate":13,"valid":true,"failed_checks":[],"length_m":10.071,"min_clearance_m":0.5}
+{"time":"2026-12-17T12:46:02.428491+00:00","event":"validation","attempt":2,"candidate":14,"valid":true,"failed_checks":[],"length_m":10.071,"min_clearance_m":0.5}
+{"time":"2026-12-17T12:46:02.430697+00:00","event":"tool_result","tool":"generate_routes","attempt":2,"strategy":"detour","candidates":14,"valid":5,"failed_checks":{"obstacle_clearance":9},"selected":3}
+{"time":"2026-12-17T12:46:02.430792+00:00","event":"decision","summary":"Found three distinct valid routes. Rank 1 under the clearance preference measures 18.000 m with 3.000 m minimum clearance.","attempts":2,"ranked_routes":[{"length_m":18.0,"min_clearance_m":3.0},{"length_m":18.77,"min_clearance_m":3.0},{"length_m":18.77,"min_clearance_m":3.0}]}

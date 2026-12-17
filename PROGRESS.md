@@ -406,7 +406,35 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   all eight JSON results and matched 94 candidate validations. All nine
   ranked paths and the Case C proof agreed across providers.
 
+## Step 13 — Prepare the required results
+
+- Copied the four verified Qwen outputs to `results/` unchanged. Kept
+  Groq's four outputs, both sets of live logs and the timing summary
+  under `benchmarks/`. The original Groq Case A answer matched the new
+  Groq file field for field.
+- Kept `logs/sample_run.jsonl` to demonstrate recovery from a simulated
+  failure. Removed 20 earlier development logs.
+
+## Step 14 — Final submission audit
+
+- Checked the evaluator interface, route rules, session updates, status
+  handling and required files against sections 4–9 of the assignment.
+  The offline suite now checks all four submitted answers, Groq's four
+  saved answers and both providers' recorded timings and call counts.
+- Replayed the live planning logs. All 94 candidate validations matched.
+  Removed the duplicate evaluation directory after verifying the 17
+  retained files byte for byte and checking both temporary sessions.
+- Rewrote the README around the evaluator command, provider setup and
+  offline test command. The Case B diagram plots the two saved R1 paths.
+- Extracted the 84-file ZIP and installed the pinned dependencies from
+  cached wheels in a fresh Python 3.14 environment. All 460 tests and
+  6 subtests passed. The five documented CLI commands also passed with
+  simulated HTTP responses for each adapter, including the session changes.
+  Live timings come from the earlier laptop runs.
+- Kept AGENT.md and PROGRESS.md in the repository only. Excluded temporary
+  state, private settings, Git metadata, caches and environments from the ZIP.
+
 ## Next
 
-Review the recommendation to use the four verified Ollama outputs in
-`results/`. The existing Groq Case A file remains in place pending approval.
+Upload `drone_navigation_vavetek.zip` through the recruitment form by
+17 December 2026 at 11:59 PM IST.

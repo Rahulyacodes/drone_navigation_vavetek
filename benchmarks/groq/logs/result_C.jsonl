@@ -1,0 +1,8 @@
+{"time":"2026-12-17T12:46:23.506299+00:00","event":"request_started","chooser":"OpenAIProvider"}
+{"time":"2026-12-17T12:46:23.507748+00:00","event":"model_call","available_tools":["interpret_request"],"retry":0}
+{"time":"2026-12-17T12:46:24.302039+00:00","event":"tool_call","tool":"interpret_request","retry":0}
+{"time":"2026-12-17T12:46:24.302247+00:00","event":"tool_result","tool":"interpret_request","preference":"shortest","max_altitude":9.0,"max_distance":30.0,"clearance":0.5,"obstacles":1}
+{"time":"2026-12-17T12:46:24.303367+00:00","event":"model_call","available_tools":["generate_routes","check_feasibility"],"retry":0}
+{"time":"2026-12-17T12:46:25.941049+00:00","event":"tool_call","tool":"check_feasibility","retry":0}
+{"time":"2026-12-17T12:46:25.941389+00:00","event":"tool_result","tool":"check_feasibility","proof":"WALL_SEPARATES_START_GOAL"}
+{"time":"2026-12-17T12:46:25.941569+00:00","event":"decision","summary":"Infeasibility proven by WALL_SEPARATES_START_GOAL.","attempts":0,"ranked_routes":[]}
