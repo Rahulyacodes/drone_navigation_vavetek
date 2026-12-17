@@ -1,5 +1,7 @@
 # Autonomous 3D Navigation Agent
 
+**GitHub repository** · [Rahulyacodes/drone_navigation_vavetek](https://github.com/Rahulyacodes/drone_navigation_vavetek)
+
 Give the agent a scene and a request. It returns up to three distinct, validated routes and explains its recommendation.
 
 **Steps 1–2** verify the project offline. **Steps 3–5** run a live request. Use the same terminal throughout.
@@ -126,6 +128,10 @@ python run.py --scene datasets/case_a.json --request "Find three routes and reco
 **Expected** · Look for `OK`, three routes and a log path. Open `result.json` for the recommendation and explanation. Change `--out` to `groq.json` or `qwen.json` to keep both runs.
 
 **Interactive mode** · Run `python -m agent.console --live` to see the provider, model and animated paths. Try “Recommend the route with greatest clearance.” Type `/quit` before switching.
+
+**Edit obstacles** · In the same console, try “Use case B obstacles” followed by “Exclude obstacle B”. The second request undoes the latest B import and keeps your limits and preference. Check **Active obstacles** after each turn.
+
+You can also say “Remove obstacle O2”, “Use only obstacle O1”, “Remove all obstacles” or “Restore the original obstacles”. Send one edit at a time. For separate CLI runs, reuse the same `--session session.json` from the first request.
 
 <details>
 <summary><strong>Test a live provider or troubleshoot a failed run</strong></summary>

@@ -138,3 +138,83 @@ def test_write_failure_preserves_file_and_active_scene(monkeypatch, tmp_path, ca
     assert "Cannot save session" in output
     assert output.count("Scene A  |  (1.0, 5.0, 2.0)") == 2
     assert path.read_bytes() == previous and list(tmp_path.iterdir()) == [path]
+
+
+def edit_calls(**changes):
+    return [ToolCall(name="interpret_request", arguments=changes),
+            ToolCall(name="generate_routes", arguments={"strategy": "detour"})]
+
+
+def test_original_and_previous_obstacles_are_distinct(monkeypatch, tmp_path):
+    path = tmp_path / "session.json"
+    base = load_scene(DEFAULT_SCENE)
+    run_console(monkeypatch, path, ["Remove all obstacles."], edit_calls(obstacle_action="clear"))
+    assert not load_session(path).obstacles
+    run_console(monkeypatch, path, ["Use case B obstacles and limit altitude to 4 m.",
+                                    "Use case B obstacles.", "/goal 8 5 2"],
+                edit_calls(obstacle_case="B", max_altitude=4) + edit_calls(obstacle_case="B"))
+    assert len(load_session(path).obstacles) == 2
+    run_console(monkeypatch, path, ["Now exclude obstacle B."],
+                edit_calls(obstacle_action="remove", obstacle_target="B"))
+    assert not load_session(path).obstacles
+    run_console(monkeypatch, path, ["Restore the original obstacles."],
+                edit_calls(obstacle_action="restore"))
+    assert load_session(path) == base.model_copy(update={"max_altitude": 4, "goal": (8, 5, 2)})
+
+
+def test_only_selected_id_and_reset_history(monkeypatch, tmp_path):
+    path = tmp_path / "session.json"
+    case_b = DEFAULT_SCENE.with_name("case_b.json")
+    run_console(monkeypatch, path, ["Use case B obstacles", "/reset", "Remove all obstacles",
+                                    f"/load {case_b}", "Use only obstacle O1."],
+                edit_calls(obstacle_case="B") + edit_calls(obstacle_action="clear")
+                + edit_calls(obstacle_action="keep_only", obstacle_target="o1"))
+    assert [o.id for o in load_session(path).obstacles] == ["O1"]
+    run_console(monkeypatch, path, ["Restore original obstacles"], edit_calls(obstacle_action="restore"))
+    assert load_session(path) == load_scene(case_b)
+
+
+@pytest.mark.parametrize("changes", [
+    {"obstacle_case": None}, {}, {"obstacle_action": "clear"},
+    {"obstacle_action": "remove", "obstacle_target": "O1"},
+    {"obstacle_action": "remove", "obstacle_target": "b", "max_altitude": 1},
+])
+def test_ignored_or_wrong_removal_never_commits(monkeypatch, tmp_path, changes):
+    path = tmp_path / "session.json"
+    run_console(monkeypatch, path, ["Introduce obstacle B"], edit_calls(obstacle_case="B"))
+    before = path.read_bytes()
+    contexts = run_console(monkeypatch, path, ["now exclude obstacle B"], [
+        ToolCall(name="interpret_request", arguments=changes)
+    ] * 4)
+    assert len(contexts) == 4
+    assert path.read_bytes() == before
+
+
+def test_ambiguous_or_unknown_obstacle_preserves_session(monkeypatch, tmp_path, capsys):
+    path = tmp_path / "session.json"
+    save_session(path, load_scene(DEFAULT_SCENE))
+    before = path.read_bytes()
+    commands = ["Remove obstacle O1 and O2", "Remove obstacle O9", "Exclude obstacle B"]
+    calls = [ToolCall(name="interpret_request", arguments={"obstacle_action": "remove",
+                                                          "obstacle_target": target})
+             for target in ("o9", "b")]
+    contexts = run_console(monkeypatch, path, commands, calls)
+    assert len(contexts) == 2
+    assert path.read_bytes() == before
+    output = capsys.readouterr().out
+    assert "Specify one edit" in output and output.count("Unknown obstacle") == 2
+
+
+def test_undo_import_in_memory_then_reset(monkeypatch, capsys):
+    calls = (edit_calls(obstacle_case="B") + edit_calls(preference="clearance")
+             + edit_calls(obstacle_action="remove", obstacle_target="b")
+             + edit_calls(obstacle_case="B")
+             + [ToolCall(name="interpret_request", arguments={
+                 "obstacle_action": "remove", "obstacle_target": "b"
+             })])
+    commands = ["Use case B obstacles", "Now prefer maximum clearance",
+                "Now exclude obstacle B", "Add obstacle B", "/reset", "Exclude obstacle B"]
+    contexts = run_console(monkeypatch, None, commands, calls)
+    assert contexts[5]["scene"]["preference"] == "clearance"
+    assert [o["id"] for o in contexts[5]["scene"]["obstacles"]] == ["O1"]
+    assert "Unknown obstacle" in capsys.readouterr().out

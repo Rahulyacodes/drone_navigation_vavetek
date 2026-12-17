@@ -641,3 +641,27 @@ def test_shorthand_does_not_force_unrelated_or_mixed_requests(endpoint, request_
     schema = payloads(connection)[0]["format"]["properties"]["arguments"]
     assert "obstacle_case" not in schema.get("required", [])
     assert "max_altitude" in schema["properties"]
+
+
+def test_ollama_console_edits_and_restores_obstacles(endpoint, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    session = tmp_path / "session.json"
+    monkeypatch.setattr("sys.argv", ["agent.console", "--session", str(session)])
+    commands = iter(["Use case B obstacles and limit altitude to 4 m.", "Remove obstacle O2",
+                     "Remove all obstacles", "Restore the original obstacles", "/quit"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(commands))
+    connection = endpoint(
+        response("interpret_request", obstacle_case="B", max_altitude=4), DETOUR,
+        response("interpret_request", obstacle_action="remove", obstacle_target="o2"), DETOUR,
+        response("interpret_request", obstacle_action="clear"), DETOUR,
+        response("interpret_request", obstacle_action="restore"), DETOUR,
+    )
+    console_main()
+    saved = load_session(session)
+    assert saved.max_altitude == 4 and saved.obstacles == SCENE.obstacles
+    outputs = [line for line in capsys.readouterr().out.splitlines() if line.startswith("Active obstacles")]
+    assert outputs == ["Active obstacles  O1, O2", "Active obstacles  O1",
+                       "Active obstacles  none", "Active obstacles  O1"]
+    assert payloads(connection)[2]["format"]["properties"]["arguments"]["required"] == [
+        "obstacle_action", "obstacle_target"
+    ]

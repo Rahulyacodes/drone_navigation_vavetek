@@ -8,7 +8,8 @@ from navigation.scene import SceneInputError
 
 from .errors import ProviderError, ToolExecutionError, ToolInputError
 from .events import new_log_path, run_log
-from .intent import interpret_request
+from .intent import interpret_with_history
+from .obstacles import ObstacleHistory
 from .state import AgentState
 from .tools import ToolCall
 from .turn import ToolChooser, run_turn
@@ -16,6 +17,7 @@ from .turn import ToolChooser, run_turn
 
 def run_agent(
     request: str, scene: Scene, scene_dir: Path, model: ToolChooser, *,
+    obstacle_history: ObstacleHistory | None = None,
     log_path: Path | None = None, on_search: Callable[[AgentState], None] | None = None,
 ) -> AgentState:
     """The model chooses search actions. Python verifies feasibility and owns the budget."""
@@ -23,8 +25,10 @@ def run_agent(
         log.emit("request_started", chooser=type(model).__name__)
         state = None
         try:
-            active = interpret_request(request, scene, scene_dir, model, log)
-            state = AgentState(request=request, scene=active)
+            active, history = interpret_with_history(
+                request, scene, scene_dir, model, log, obstacle_history
+            )
+            state = AgentState(request=request, scene=active, obstacle_history=history)
             if on_search:
                 on_search(state)
             while not state.done:
