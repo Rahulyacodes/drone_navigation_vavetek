@@ -4,6 +4,7 @@ import json
 import math
 import os
 import re
+from copy import deepcopy
 from dataclasses import dataclass
 from http.client import HTTPConnection, HTTPException
 from urllib.parse import urlsplit
@@ -187,6 +188,23 @@ def decision_schema(tools: list[dict]) -> dict:
     return choices[0] if len(choices) == 1 else {"anyOf": choices}
 
 
+def filter_strategies(context: dict, tools: list[dict]) -> list[dict]:
+    """Offer untried searches first, then keep A* available for fresh samples."""
+    history = context.get("history", [])
+    if not history:
+        return tools
+    used = {batch["strategy"] for batch in history}
+    options = deepcopy(tools)
+    for tool in options:
+        if tool["name"] != "generate_routes":
+            continue
+        strategy = tool["parameters"]["properties"]["strategy"]
+        # Explore untried methods first. Only A* varies with the seed.
+        untried = [s for s in strategy["enum"] if s not in used]
+        strategy["enum"] = untried or ["astar"]
+    return options
+
+
 def _payload(model: str, context: dict, tools: list[dict]) -> dict:
     schema = decision_schema(tools)
     prompt = PLAN
@@ -244,12 +262,14 @@ def _parse(raw: bytes, schema: dict) -> ToolCall:
 class OllamaProvider:
     model: str = "qwen3:4b"
     base_url: str = "http://127.0.0.1:11434"
+    filtered_search: bool = True
 
     @classmethod
     def from_env(cls) -> "OllamaProvider":
         return cls(
             model=os.getenv("OLLAMA_MODEL", cls.model).strip(),
             base_url=os.getenv("OLLAMA_BASE_URL", cls.base_url).strip(),
+            filtered_search=os.getenv("OLLAMA_FILTER_STRATEGIES", "1").strip() != "0",
         )
 
     def __post_init__(self) -> None:
@@ -267,6 +287,8 @@ class OllamaProvider:
     def choose_tool(self, context: dict, tools: list[dict]) -> ToolCall:
         if not tools:
             raise ProviderError("No tools available")
+        if self.filtered_search:
+            tools = filter_strategies(context, tools)
         payload = _payload(self.model, context, tools)
         call = _parse(self._post(payload), payload["format"])
         if call.name == "interpret_request":

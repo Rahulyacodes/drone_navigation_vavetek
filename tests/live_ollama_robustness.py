@@ -92,9 +92,11 @@ SCENARIOS = [
 ]
 
 
-def check_request(case: Scenario, scene: Scene, model: OllamaProvider) -> Scene:
+def check_request(
+    case: Scenario, scene: Scene, model: OllamaProvider, *, log_path: Path | None = None
+) -> Scene:
     assert scene == case.initial, "Unexpected session state before this request"
-    state = run_agent(case.request, scene, DATASETS, model)
+    state = run_agent(case.request, scene, DATASETS, model, log_path=log_path)
     expected = case.expected()
     differences = {k: (v, getattr(state.scene, k)) for k, v in expected if getattr(state.scene, k) != v}
     assert not differences, f"{case.name} settings (expected, actual) {differences}"

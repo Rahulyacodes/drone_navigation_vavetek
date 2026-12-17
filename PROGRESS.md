@@ -283,6 +283,54 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   retained shortest and all other settings stayed unchanged. The other
   20 live tests passed in the preceding run and were deselected here.
 
+## Step 10.5 — Performance measurements
+
+- Merged the verified provider changes through GitHub PR #1 and created
+  `feature/performance-benchmarking` from merge commit `4759896`.
+- In the last live CLI pair, maximum clearance took 13.58 s with two model
+  calls and fastest took 27.03 s with three. Over 99% of each interval was
+  between a model call and the resulting tool call. Those logs contain no
+  token counts. These two samples are not a general latency estimate.
+- Added an opt-in six-case comparison that records correctness, time, calls,
+  retries, repeated strategies and provider-reported token counts. Filtering
+  was initially confined to the experiment.
+- In an offline replay of the earlier five-attempt Case A request, the
+  experimental policy reduced simulated model calls from six to four with
+  identical three ranked routes. All 395 tests and 6 subtests passed.
+- In the laptop comparison with Qwen3 4B, both modes passed 6/6 cases
+  with zero retries. Filtering reduced calls from 25 to 16, total tokens
+  from 12,048 to 7,147 and median time from 22.675 s to 20.573 s.
+- The open scene accounted for all nine saved calls and 94% of the net
+  time saved. The baseline tried the same straight path nine times.
+  Import, wall and mixed ran slower with filtering in this single run.
+- Offline replay of the reported strategies on the expected scenes gave
+  identical ranked routes, recommendations and infeasibility evidence
+  across both modes for all six cases.
+- The benchmark and Ollama adapter share the same filter. The initial
+  live trial used `env OLLAMA_FILTER_STRATEGIES=1`.
+- With simulated replies, a two-wall scene needed three A* searches to
+  complete a set of three distinct routes. A separate 9 m open scene
+  returned one route after 12 attempts and correctly reported a partial
+  result. All 420 offline tests and 6 subtests passed with the switch
+  both off and on, including simulated coverage of all 21 live tests.
+
+## Step 10.6 — Ollama strategy filtering
+
+- The laptop run passed all 21 filtered live tests. Filtering is now
+  the Ollama default. Set `OLLAMA_FILTER_STRATEGIES=0` for the baseline.
+  The OpenAI-compatible adapter is unchanged.
+- The benchmark follows the configured mode unless `--compare` selects both.
+  The offline suite passed in both configurations with 424 tests and 6
+  subtests each. Both modes respect the 12-attempt limit when no route
+  is found and no infeasibility proof is available.
+- The second laptop comparison passed 6/6 in both modes with zero retries.
+  Calls fell from 25 to 16 and tokens from 12,048 to 7,147 again. Mean
+  time fell from 33.601 s to 22.727 s. Excluding the open scene, the
+  five other requests together took 98.784 s unfiltered and 121.034 s
+  filtered. The second mode was faster in all 12 pairs across both runs.
+  The benchmark used the same order per case each time.
+
 ## Next
 
-Measure latency, model calls, token usage and redundant searches before optimization.
+Review the benchmark milestone for commit. For further latency testing,
+reverse the order within each case across runs to check for order effects.

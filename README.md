@@ -496,6 +496,13 @@ origins only. `OLLAMA_MODEL` defaults to `qwen3:4b`. The adapter uses a
 4,096-token context and a 256-token response limit. The opt-in local tests
 select Ollama directly, independently of the shell's provider setting.
 
+Ollama offers all three search strategies at the start of each request.
+After a search, the model chooses among the remaining strategies. Once
+all three have run, it can repeat A* with new samples until it finds three
+distinct routes or reaches the 12-attempt limit. Set
+`OLLAMA_FILTER_STRATEGIES=0` to allow all strategies on every attempt.
+This setting only affects Ollama.
+
 The local adapter filters repeated settings and unintended changes on common
 English follow-ups. For instance, a distance cap alone should preserve the
 ranking preference. For a clear single instruction such as "Cap travel at
@@ -532,6 +539,50 @@ Add `--lf` to rerun the tests that failed in the previous run.
 These 26 requests can take several minutes on CPU. The default offline suite
 uses simulated replies to exercise the same checks. Only the explicit live
 command tests Qwen's interpretation and tool choices on these examples.
+
+### Measure local planning performance
+
+With Ollama running, compare unfiltered and filtered search on the same six
+inputs. This runs 12 local requests and uses temporary
+logs. It leaves the evaluator, saved sessions and results unchanged.
+
+```sh
+.venv/bin/python -m tests.benchmark_ollama --compare
+```
+
+The inputs cover shortest and fastest requests, an obstacle update, a wall,
+an open scene and mixed constraints. Each starts from a known scene.
+With `--compare`, the benchmark runs both modes regardless of the environment
+switch. It alternates which mode runs first and uses the same correctness
+checks as the live suite. Omit `--compare` to measure only the configured
+mode, which defaults to `filtered`. The unfiltered mode is labeled `baseline`.
+
+Check `passed` in both summaries before comparing speed. Times cover the
+agent loop from request start to decision, including model loading and
+retries. The output includes mean and median seconds, model calls, retries,
+repeated strategies and Ollama's input and output token counts. A repeated
+strategy can still find a new route. Missing token data appears as `null`.
+The command exits unsuccessfully if any correctness check fails. A single
+run is exploratory because the model cache and CPU load affect the timings.
+
+#### Local results with Qwen3 4B
+
+Both modes passed all six cases with zero retries in each of two laptop
+runs. Counts below are for one six-case run and repeated exactly.
+
+| Metric | Baseline | Filtered |
+| --- | ---: | ---: |
+| Model calls | 25 | 16 |
+| Input and output tokens combined | 12,048 | 7,147 |
+| Repeated searches | 8 | 0 |
+| Mean seconds per request, run 1 | 32.859 | 21.286 |
+| Mean seconds per request, run 2 | 33.601 | 22.727 |
+
+All nine saved calls came from the open scene, where the baseline tried
+the straight path nine times. In both runs the second mode tested was
+faster in every pair. Each case used the same order in both runs, so the
+timings cannot isolate the effect of filtering. The clearest benefit here
+is avoiding repeated searches.
 
 ## Optional local Qwen3 compatibility check
 
