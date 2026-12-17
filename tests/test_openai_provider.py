@@ -317,3 +317,43 @@ def test_obstacle_shorthand_hosted_retry_and_preserve_limits(endpoint):
     assert state.attempts == 1 and len(requests) == 4
     assert state.scene.obstacles == load_scene(DATASETS / "case_b.json").obstacles
     assert state.scene.max_altitude == 9 and state.scene.preference == "shortest"
+
+
+def test_groq_verification_with_offline_http(endpoint, monkeypatch, capsys):
+    from tests.live_groq import main
+
+    requests, responses = endpoint
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setattr("agent.console.getpass", lambda _: "fake-groq-key")
+    for changes, tool in [
+        ({}, reply("generate_routes", strategy="detour")),
+        ({"obstacle_case": "B", "max_altitude": 4}, reply("generate_routes", strategy="detour")),
+        ({"preference": "clearance"}, reply("generate_routes", strategy="detour")),
+        ({}, reply("check_feasibility")),
+        ({"obstacle_case": "B", "preference": "shortest"}, reply("generate_routes", strategy="detour")),
+    ]:
+        responses.extend([(200, reply("interpret_request", **changes)), (200, tool)])
+    responses.append((200, reply("generate_routes", strategy="astar")))
+    main()
+    captured = capsys.readouterr()
+    assert "Groq checks passed: 6/6" in captured.out
+    assert "fake-groq-key" not in captured.out + captured.err
+    assert len(requests) == 11
+    assert all("Host: api.groq.com" in header and "Bearer fake-groq-key" in header
+               and body["model"] == "openai/gpt-oss-120b" for header, body in requests)
+    params = requests[-1][1]["tools"][0]["function"]["parameters"]
+    assert params["properties"]["strategy"]["enum"] == ["detour", "astar"]
+
+
+def test_groq_verification_stops_on_auth_failure(endpoint, monkeypatch, capsys):
+    from tests.live_groq import main
+
+    requests, responses = endpoint
+    monkeypatch.setenv("GROQ_API_KEY", "fake-groq-key")
+    responses.append((401, {"message": "fake-groq-key"}))
+    with pytest.raises(ProviderError, match="401") as error:
+        main()
+    assert len(requests) == 1
+    output = capsys.readouterr()
+    assert "fake-groq-key" not in output.out + output.err + str(error.value)
+    assert "PASS" not in output.out

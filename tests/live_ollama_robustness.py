@@ -10,6 +10,7 @@ import pytest
 from agent.loop import run_agent
 from agent.results import build_result, encode_result
 from agent.session import load_session, save_session
+from agent.turn import ToolChooser
 from navigation.distinctness import are_distinct
 from navigation.models import Scene
 from navigation.ranking import rank_routes
@@ -95,15 +96,27 @@ SCENARIOS = [
 
 
 def check_request(
-    case: Scenario, scene: Scene, model: OllamaProvider, *, log_path: Path | None = None
+    case: Scenario, scene: Scene, model: ToolChooser, *, log_path: Path | None = None
 ) -> Scene:
     assert scene == case.initial, "Unexpected session state before this request"
     state = run_agent(case.request, scene, DATASETS, model, log_path=log_path)
     expected = case.expected()
     differences = {k: (v, getattr(state.scene, k)) for k, v in expected if getattr(state.scene, k) != v}
     assert not differences, f"{case.name} settings (expected, actual) {differences}"
-    result = build_result(state)
+    check_result(case, build_result(state))
+    return state.scene
+
+
+def check_result(case: Scenario, result: dict) -> None:
+    """Recheck a live or saved answer against the expected scene and full paths."""
+    expected = case.expected()
     encode_result(result)
+    assert result["request"] == case.request and result["scene_id"] == expected.id
+    constraints = expected.model_dump(mode="json", include={
+        "start", "goal", "max_altitude", "max_distance", "clearance",
+    })
+    constraints["obstacle_ids"] = [box.id for box in expected.obstacles]
+    assert result["constraints_applied"] == constraints, "Unexpected applied constraints"
     assert result["preference"] == expected.preference
     if case.proof:
         assert result["status"] == "infeasible" and not result["routes"]
@@ -124,7 +137,6 @@ def check_request(
             reports.append(report)
         assert all(are_distinct(a.waypoints, b.waypoints) for a, b in combinations(reports, 2))
         assert reports == rank_routes(reports, expected.preference)
-    return state.scene
 
 
 def check_session(model: OllamaProvider, path: Path) -> None:

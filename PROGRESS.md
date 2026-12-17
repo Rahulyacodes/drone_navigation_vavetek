@@ -370,9 +370,43 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   Python rejected the direct path and found 9 valid detours out of 17.
   Offline replay matched all three displayed paths, measurements and
   ranks. The live log recorded two planning attempts and zero retries.
+- The latest laptop run covered all 22 live tests, including obstacle
+  shorthand. Its 27 Ollama requests produced 22 three-route decisions and
+  5 expected infeasibility proofs, with zero retries or logged errors.
+  Pytest recorded no remaining failures.
+
+## Groq verification
+
+- Added an opt-in six-check Groq command covering the evaluation session,
+  Case C, the obstacle shorthand and a forced direct-path rejection.
+  Temporary files isolate the run from the official results.
+- All 454 offline tests and 6 subtests passed, including simulated Groq
+  success and authentication failure. A terminal check confirmed that
+  the hidden prompt did not echo the dummy value.
+- The laptop run passed all six live Groq checks with `openai/gpt-oss-120b`.
+  The first four checks needed no retries. HTTP 429 responses triggered
+  nine retries across three decisions in the shorthand check and three
+  retries in the replanning check. Each decision recovered within its
+  three-retry limit. Groq chose detour after the direct path was rejected
+  and Python selected three valid routes.
+
+## Step 12 — Compare the mandatory runs
+
+- Added `python -m tests.compare_providers` to run the four evaluator
+  commands per provider and save both sets of results and execution logs.
+  Sessions stay separate. The comparison records validation outcomes,
+  recommendation metrics, timings, retries and strategy choices.
+- The offline suite passed 456 tests and 6 subtests. Scripted HTTP replies
+  exercised all eight CLI runs. A deliberately incorrect Groq obstacle
+  import failed validation, skipped its dependent ranking request and
+  left Case C and Ollama independent.
+- Both providers passed all four live cases on 17 December 2026 with
+  11 model calls each and zero retries. Ollama took 131.28 s in total
+  and Groq took 13.72 s. Replaying the logged planning tools reproduced
+  all eight JSON results and matched 94 candidate validations. All nine
+  ranked paths and the Case C proof agreed across providers.
 
 ## Next
 
-Generate and validate the four official outputs. Use one fresh session
-for A and both B requests, and run C separately. The required B request
-explicitly sets the altitude cap to 4 m.
+Review the recommendation to use the four verified Ollama outputs in
+`results/`. The existing Groq Case A file remains in place pending approval.

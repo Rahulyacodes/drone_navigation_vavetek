@@ -120,6 +120,55 @@ Recheck it and exercise the CLI offline with
 `python -m pytest -q tests/test_cli.py`. The tests use temporary files for new
 runs. The four evaluation commands above replace the specified output files.
 
+### Save the four runs from both providers
+
+Start Ollama with the local model installed, then run the comparison from
+the project root. It uses the console's Groq model and prompts for a hidden
+key unless `GROQ_API_KEY` is set. The hosted requests use Groq quota.
+
+```sh
+.venv/bin/python -m tests.compare_providers
+```
+
+The command runs the evaluator CLI eight times, alternating providers
+for each case. Each provider starts a fresh session for A, reuses it for
+both B requests and runs C independently. Every invocation creates a new
+directory under `evaluations/`. The top-level submission files stay intact.
+
+```text
+evaluations/<run>/
+  comparison.json
+  ollama/
+    results/    result_A.json, result_B.json, result_B_clearance.json, result_C.json
+    logs/       one matching .jsonl per request
+    session.json
+  groq/         same layout
+```
+
+The comparison records the provider, model, status, elapsed agent time,
+strategies, calls, retries and recommended metrics or proof for each run.
+It checks the schema, applied constraints, saved session, route geometry,
+distinctness and ranking. A failed session check skips dependent requests
+for that provider. Case C still runs. Review `comparison.json` for failures.
+Git ignores these local evaluation directories.
+
+#### Live comparison on 17 December 2026
+
+| Provider and model | Passed | Total agent time | Mean per request | Model calls | Retries |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ollama `qwen3:4b` | 4/4 | 131.28 s | 32.82 s | 11 | 0 |
+| Groq `openai/gpt-oss-120b` | 4/4 | 13.72 s | 3.43 s | 11 | 0 |
+
+Both runs produced identical waypoints and rankings for all nine routes
+across A, B and B_clearance. Both proved that a wall separates the start
+and goal in C. The planning steps differed. In A, Ollama tried the direct
+path first. Python rejected it for insufficient clearance. Groq checked
+feasibility first and went straight to detours. Only route generation
+counts toward the 12-attempt limit.
+
+These times cover one run per case on a local CPU and a hosted service.
+Model loading, hardware and network conditions can affect later runs.
+
 ## Try your own navigation requests
 
 From the project root, run the console with local Qwen for one session.
@@ -468,6 +517,25 @@ planner call. The retry succeeds, but the straight route fails clearance.
 The next attempt uses a detour. Python validates all 17 candidates and
 selects three routes. The final count is two planning attempts and one retry.
 Git ignores individual run files. The sample is included for evaluation.
+
+### Verify Groq tool selection
+
+Run the following command from the project root. It uses the same Groq
+endpoint and model as the console's `--groq` shortcut. Enter the key at the
+hidden prompt or supply `GROQ_API_KEY`. This check sends the public scenes
+and requests to Groq and uses API quota.
+
+```sh
+.venv/bin/python -m tests.live_groq
+```
+
+The first three requests share a temporary session for Case A, the Case B
+obstacle and altitude update, and clearance ranking. Two independent
+requests check the Case C wall and the “introduce obstacle B” shorthand.
+The final check gives Groq a direct route rejected by the real validator
+and verifies that it chooses a different strategy that finds a valid path.
+The command stops on failure and prints `Groq checks passed: 6/6` on success.
+Temporary sessions and logs are removed on exit. Submission files are untouched.
 
 ### Optional live Case A test
 
