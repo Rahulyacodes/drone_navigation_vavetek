@@ -434,7 +434,17 @@ terminal succeeded in the shared virtual environment. Tests run offline.
 - Kept AGENT.md and PROGRESS.md in the repository only. Excluded temporary
   state, private settings, Git metadata, caches and environments from the ZIP.
 
+## Step 15 — Evaluator guide and merge checks
+
+- Added Windows PowerShell, Linux Bash and Fish setup instructions, a
+  workflow diagram, provider switching and a short explanation of the
+  local model choice, resource use and dependencies.
+- Rechecked the saved logs and results, including the simulated retry
+  and 94 live candidate validations. All 460 tests and 6 subtests passed
+  offline. No new live calls were needed for these documentation changes.
+
 ## Next
 
-Upload `drone_navigation_vavetek.zip` through the recruitment form by
-17 December 2026 at 11:59 PM IST.
+When requested, refresh the submission ZIP with the revised README and
+`docs/workflow.svg`. Keep both development notes on GitHub and outside the
+archive. Recheck the extracted files before submission.

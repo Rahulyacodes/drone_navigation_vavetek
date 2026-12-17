@@ -184,4 +184,18 @@ Python [checks entire segments](navigation/validator.py) against obstacles, boun
 
 ## Local LLM approach
 
-In our tests, **Qwen3 4B** hit the 512-token limit without returning a native tool call. We gave [Ollama](providers/ollama_provider.py) a JSON schema so Qwen returns just the tool name and arguments. Python validates the choice and runs the tool.
+**Why Qwen3 4B fits** · Qwen only needs to interpret requests and choose tools. Python handles geometry, validation and ranking. Both providers produced the same answers on all four required cases.
+
+**Local cost and hardware** · Ollama reported a 3.2 GB model footprint on our 16 GB laptop. After download, Qwen runs offline without a dedicated GPU, API key or per-request fee. The trade-off is slower CPU inference.
+
+**Tool calling** · Qwen hit the 512-token limit without a native tool call. We gave [Ollama](providers/ollama_provider.py) a JSON schema so Qwen returns just the tool name and arguments for Python to validate and execute.
+
+### Tools and libraries
+
+| Tool | Role |
+| --- | --- |
+| Ollama | Runs Qwen locally with structured JSON output. |
+| Groq | Provides hosted inference with native tool calls via an OpenAI-compatible API. |
+| Pydantic | Validates scenes, waypoints and tool arguments. |
+| jsonschema | Checks each result against the [assignment schema](schema/result.schema.json). |
+| pytest | Tests navigation, sessions and failure recovery offline with simulated model replies. |
