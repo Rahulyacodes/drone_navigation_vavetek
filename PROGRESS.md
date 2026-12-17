@@ -259,3 +259,17 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   reproduced the same three ranked routes. The first three A* calls returned
   the same path. The scene already preferred shortest, so the run does not
   establish whether "fastest" switches the preference from clearance.
+- The follow-up console test confirmed a missed preference change. After
+  maximum clearance, "fastest" kept clearance and returned the 18 m route.
+  Both providers now receive constant-speed guidance. For standalone speed
+  requests the Ollama schema requires an explicit shortest preference.
+  The offline CLI replay rejected an empty update and switched from 18 m
+  to 10.071 m with all other constraints unchanged.
+- All 372 offline tests and 6 subtests passed. The new live CLI test passed
+  in 33.56 s with no retries. Both result files passed schema validation,
+  all six routes passed validation and the saved session retained shortest.
+  The other 20 live tests passed before this fix and were deselected here.
+
+## Next
+
+Run the full 21-test live suite to check for regressions before benchmarking.

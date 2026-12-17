@@ -1,5 +1,6 @@
 """Opt-in Qwen follow-ups and varied requests. Run this file explicitly with pytest."""
 
+import json
 from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
@@ -15,6 +16,7 @@ from navigation.ranking import rank_routes
 from navigation.scene import load_scene
 from navigation.validator import validate_route
 from providers.ollama_provider import OllamaProvider
+from run import main as cli_main
 
 
 DATASETS = Path(__file__).resolve().parents[1] / "datasets"
@@ -130,6 +132,33 @@ def check_session(model: OllamaProvider, path: Path) -> None:
 
 def test_assignment_session(tmp_path):
     check_session(OllamaProvider.from_env(), tmp_path / "session.json")
+
+
+def check_speed_switch(tmp_path: Path) -> None:
+    """Exercise provider selection and the two requests through the evaluator CLI."""
+    session = tmp_path / "session.json"
+    for request, preference in [
+        ("Recommend the route with maximum clearance", "clearance"),
+        ("Now give me the fastest route", "shortest"),
+    ]:
+        out = tmp_path / f"{preference}.json"
+        assert cli_main(["--scene", str(DATASETS / "case_a.json"), "--request", request,
+                         "--session", str(session), "--out", str(out)]) == 0
+        result = json.loads(out.read_text())
+        assert result["status"] == "ok", result["explanation"]
+        assert result["request"] == request and result["preference"] == preference
+        assert load_session(session) == A.model_copy(update={"preference": preference})
+        reports = [validate_route(A, route["waypoints"]) for route in result["routes"]]
+        assert len(reports) == 3 and all(report.valid for report in reports)
+        assert all(are_distinct(a.waypoints, b.waypoints) for a, b in combinations(reports, 2))
+        assert reports == rank_routes(reports, preference)
+        assert result["recommended_route_id"] == result["routes"][0]["id"]
+        print(result["explanation"])
+
+
+def test_fastest_after_clearance(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    check_speed_switch(tmp_path)
 
 
 @pytest.mark.parametrize("case", SCENARIOS, ids=lambda case: case.name)

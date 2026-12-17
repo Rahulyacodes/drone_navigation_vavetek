@@ -130,6 +130,11 @@ Each natural-language request sends the current scene and request to the
 provider. Each model call shows the chosen tool and arguments. Python displays
 the applied constraints, validation results, ranked metrics and waypoints.
 
+The agent treats “fastest” and “quickest” as requests for the shortest
+route, assuming equal, constant speed on every path. The scene has no
+speed or acceleration inputs, so the agent reports distance in metres
+and does not estimate flight time.
+
 ```text
 Find three routes and recommend the shortest.
 Use case B obstacles and limit altitude to 4 m.
@@ -503,7 +508,7 @@ Use explicit measurements and case identifiers and check the applied settings.
 
 ### Extended local tests
 
-Run the following command to exercise the installed Ollama model with 20 tests.
+Run the following command to exercise the installed Ollama model with 21 tests.
 
 ```sh
 .venv/bin/python -m pytest -v --tb=short tests/live_ollama_robustness.py
@@ -511,7 +516,10 @@ Run the following command to exercise the installed Ollama model with 20 tests.
 
 One test saves and reloads a temporary session across five requests. It
 covers the assignment sequence, an impossible limit and recovery after the
-limit is relaxed. The other 19 tests run independently. They cover custom
+limit is relaxed. A second test runs the evaluator CLI twice in a shared
+session, switching from maximum clearance to fastest. Add `-k fastest -s`
+to run just this check and see both recommendations.
+The other 19 tests run independently. They cover custom
 settings, a wall, invalid endpoints, boundary values, mixed and relative
 limits, typos, informal requests, Hindi, Hinglish and Spanish. Each test
 checks the expected scene and result schema, then checks the selected
@@ -519,7 +527,7 @@ routes and ranking or the expected proof. Logs and sessions use pytest's
 temporary directories. Add `-k hindi` to rerun a single example.
 Add `--lf` to rerun the tests that failed in the previous run.
 
-These 24 requests can take several minutes on CPU. The default offline suite
+These 26 requests can take several minutes on CPU. The default offline suite
 uses simulated replies to exercise the same checks. Only the explicit live
 command tests Qwen's interpretation and tool choices on these examples.
 

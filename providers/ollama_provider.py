@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from jsonschema import Draft202012Validator
 
 from agent.errors import ModelResponseError, ProviderError, TemporaryProviderError
-from agent.prompts import PLAN
+from agent.prompts import PLAN, SPEED_GUIDANCE
 from agent.tools import ToolCall
 
 
@@ -28,7 +28,7 @@ when the user names a case to import. Copy just its identifier."""
 # A count of routes is not a measurement. Leave values, units and relative
 # changes to Qwen and only guard against unrelated settings on follow-ups.
 ROUTE_COUNT = re.compile(
-    r"\b(?:\d+|one|two|three)\s+(?:(?:shortest|best|valid|distinct|safe)\s+)*"
+    r"\b(?:\d+|one|two|three)\s+(?:(?:shortest|fastest|quickest|best|valid|distinct|safe)\s+)*"
     r"(?:routes?|paths?|options?)\b", re.I,
 )
 QUANTITY = re.compile(
@@ -40,10 +40,18 @@ QUANTITY = re.compile(
 # Only suppress a preference change on recognizable constraint-only requests.
 # An unfamiliar phrase or a different language can still express a valid choice.
 RANKING = re.compile(
-    r"\b(?:prefer(?:red)?|prioriti[sz]e|rank|shortest|shorter|fastest|safest|"
+    r"\b(?:prefer(?:red)?|prioriti[sz]e|rank|shortest|shorter|fastest|quickest|safest|"
     r"widest|greatest|largest|biggest|fewest|farthest|furthest|maximi[sz]e|minimi[sz]e|"
     r"(?:max(?:imum)?|more|most|greater|higher)\s+(?:clearance|gap|separation|space)|"
     r"(?:min(?:imum)?|least|less)\s+(?:distance|length)|as far as possible)\b", re.I,
+)
+# Only a standalone choice can exclude all other edits. Mixed or negated
+# requests still use the full interpretation schema.
+SPEED_ONLY = re.compile(
+    r"(?:(?:please|now)[,\s]+)*(?:(?:give|show|find|recommend|pick|choose|prefer)"
+    r"(?:\s+me)?\s+)?(?:the\s+)?(?:fastest|quickest)"
+    r"(?:\s+(?:route|path|option|one))?(?:\s+(?:among|of)\s+all)?(?:[,\s]+please)?[.!?]*",
+    re.I,
 )
 LIMIT_FIELDS = {
     "max_altitude": re.compile(r"\b(altitude|ceiling|height|higher|high|below)\b", re.I),
@@ -80,10 +88,21 @@ def _explicit_limit(request: str) -> tuple[str, float] | None:
     return None
 
 
+def _preference_schema(*choices: str) -> dict:
+    return {
+        "type": "object", "additionalProperties": False, "required": ["preference"],
+        "properties": {"preference": {"type": "string", "enum": list(choices)}},
+    }
+
+
 def _constrain_interpretation(schema: dict, request: str) -> str:
     """Narrow this request's output grammar. Never substitute a decision for Qwen."""
     arguments = schema["properties"]["arguments"]
     properties = arguments["properties"]
+    if SPEED_ONLY.fullmatch(request.strip()):
+        schema["properties"]["arguments"] = _preference_schema("shortest")
+        return "\nReturn the requested preference explicitly."
+
     limit = _explicit_limit(request)
     if limit:
         key, value = limit
@@ -99,10 +118,7 @@ def _constrain_interpretation(schema: dict, request: str) -> str:
     if (not QUANTITY.search(request) and re.search(r"\bobstacles?\b", request, re.I)
             and re.search(r"\b(?:away|far|farthest|door|dur|doori|duri)\b", request, re.I)
             and not re.search(r"\b(?:case|import|load|dataset|keep my preference)\b", request, re.I)):
-        schema["properties"]["arguments"] = {
-            "type": "object", "additionalProperties": False, "required": ["preference"],
-            "properties": {"preference": {"type": "string", "enum": ["shortest", "clearance"]}},
-        }
+        schema["properties"]["arguments"] = _preference_schema("shortest", "clearance")
         return ("\nThis is a qualitative route choice. In Hindi written in Latin letters, "
                 "'door' or 'dur' means far away. Choose clearance for more separation "
                 "from obstacles and shortest for less travel.")
@@ -170,6 +186,8 @@ def _payload(model: str, context: dict, tools: list[dict]) -> dict:
     prompt = PLAN
     if tools[0]["name"] == "interpret_request":
         prompt = EXTRACT + _constrain_interpretation(schema, context["request"])
+        if re.search(r"\b(?:fastest|quickest)\b", context["request"], re.I):
+            prompt += "\n" + SPEED_GUIDANCE
         # A qualitative choice needs no old preference to copy. Relative
         # instructions like "lower it by 1 m" still need the current values.
         properties = schema["properties"]["arguments"]["properties"]

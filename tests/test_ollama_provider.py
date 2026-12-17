@@ -470,3 +470,44 @@ def test_qualitative_obstacle_choice_keeps_both_preferences_available(endpoint, 
         args = {"preference": choice}
         assert validator.is_valid({"name": "interpret_request", "arguments": args})
         assert not validator.is_valid({"name": "interpret_request", "arguments": {**args, "max_distance": 3}})
+
+
+def test_fastest_after_clearance_retries_empty_decision(endpoint, tmp_path, monkeypatch):
+    connection = endpoint(response("interpret_request", preference="clearance"), DETOUR,
+                          INTERPRET, response("interpret_request", preference="shortest"), DIRECT, DETOUR)
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    live_ollama_robustness.check_speed_switch(tmp_path)
+    calls = payloads(connection)
+    assert "retry_feedback" in context(calls[3])
+    assert context(calls[4])["scene"]["preference"] == "shortest"
+    first, second = [json.loads((tmp_path / f"{pref}.json").read_text())
+                     for pref in ("clearance", "shortest")]
+    assert first["constraints_applied"] == second["constraints_applied"]
+    assert first["routes"][0]["length_m"] == 18.0
+    assert second["routes"][0]["length_m"] == 10.071
+
+
+@pytest.mark.parametrize("request_text", [
+    "find me the fastest route among all", "Quickest path please!", "Now give me the fastest route",
+])
+def test_direct_speed_choice_requires_shortest(endpoint, request_text):
+    scene = live_ollama_robustness.CUSTOM
+    connection = endpoint(response("interpret_request", preference="shortest"))
+    updated = interpret_request(request_text, scene, DATASETS, OllamaProvider())
+    assert updated == scene.model_copy(update={"preference": "shortest"})
+    schema = Draft202012Validator(payloads(connection)[0]["format"])
+    for arguments in ({}, {"preference": None}, {"preference": "clearance"},
+                      {"preference": "shortest", "max_distance": 10}):
+        assert not schema.is_valid({"name": "interpret_request", "arguments": arguments})
+
+
+@pytest.mark.parametrize("request_text,changes", [
+    ("Don't pick the fastest route. Keep my preference.", {}),
+    ("Choose maximum clearance instead of the fastest path.", {"preference": "clearance"}),
+    ("Give me the quickest path with a 1 m gap.", {"preference": "shortest", "clearance": 1.0}),
+    ("Give me the fastest route and limit distance to 17 m.", {"preference": "shortest", "max_distance": 17.0}),
+])
+def test_speed_word_does_not_override_other_instructions(endpoint, request_text, changes):
+    scene = live_ollama_robustness.CUSTOM
+    endpoint(response("interpret_request", **changes))
+    assert interpret_request(request_text, scene, DATASETS, OllamaProvider()) == scene.model_copy(update=changes)
