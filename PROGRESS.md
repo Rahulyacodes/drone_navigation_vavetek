@@ -330,7 +330,49 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   filtered. The second mode was faster in all 12 pairs across both runs.
   The benchmark used the same order per case each time.
 
+## Step 11 — Shared search policy and evaluator output
+
+- The benchmarking milestone was pushed to `feature/performance-benchmarking`
+  at `3b2156b`. The audit found three missing official output files and
+  reproduced repeated rejected searches with a simulated hosted provider.
+- Both providers now use the strategy filter in `agent/tools.py`. A hosted
+  reply choosing an unavailable strategy uses the existing retry budget
+  without executing the duplicate search. A* remains available after all
+  three methods have run.
+- New JSON files put the decision before route details. Both entry points
+  print a comparison table. The optional `--live` view draws the applied
+  scene and actual planner batches on an interactive terminal.
+- All 434 offline tests and 6 subtests passed with Ollama filtering on and
+  off. A simulated model and real planner produced identical result files
+  with and without the live view. A separate terminal check exercised both
+  colour and ASCII rendering.
+- The live console sequence passed for Case A, the Case B obstacle import
+  with a 4 m cap, and a maximum-clearance follow-up. Offline replay matched
+  all nine displayed paths and all three logged rankings. No retries were
+  recorded. The hosted duplicate-search check used simulated HTTP replies.
+- Updated `--live` to refresh in place. The moving markers use actual
+  segment distances, and R1 shows its current XYZ position. Only new
+  sets of validated routes play back. Rejected examples stay static.
+  The optional display adds about 0.8 s for intermediate sets and 2.6 s
+  for a new final set.
+- Both offline configurations passed 440 tests and 6 subtests. An 80x24
+  terminal replay with scripted decisions preserved model messages and
+  left one final diagram. The motion checks covered bends, vertical travel,
+  different route lengths, terminal resizing and cursor restoration.
+
+- The live phrase “now introduce obstacle B and find the shortest route”
+  produced an empty update and left only O1 active. Recognized imports now
+  require a matching case in the tool call. The original 9 m cap stays
+  in effect unless the user changes it. The Case B obstacle set cuts valid
+  detours from 12 to 9 at this cap while the top three remain unchanged.
+  All 452 offline tests and 6 subtests passed.
+- The live retest imported O1 and O2 and retained the 9 m altitude cap.
+  Python rejected the direct path and found 9 valid detours out of 17.
+  Offline replay matched all three displayed paths, measurements and
+  ranks. The live log recorded two planning attempts and zero retries.
+
 ## Next
 
-Review the benchmark milestone for commit. For further latency testing,
-reverse the order within each case across runs to check for order effects.
+Generate and validate the four official outputs. Use one fresh session
+for A and both B requests, and run C separately. The required B request
+explicitly sets the altitude cap to 4 m.

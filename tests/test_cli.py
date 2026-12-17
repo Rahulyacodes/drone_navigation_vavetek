@@ -276,3 +276,13 @@ def test_unwritable_output_returns_nonzero_and_preserves_session(tmp_path, monke
     assert run.main(["--scene", str(A), "--request", REQUEST, "--out", str(tmp_path),
                      "--session", str(session)]) != 0
     assert not session.exists()
+
+
+def test_missing_shorthand_case_preserves_session(invoke, tmp_path):
+    session = tmp_path / "session.json"
+    invoke([interpret(), DETOUR], session=session)
+    before = session.read_bytes()
+    result = invoke([interpret(obstacle_case="Z")], request="Introduce obstacle Z.", session=session)
+    assert result["status"] == "error" and result["attempts"] == 0
+    assert "case_z.json" in result["error"]["message"]
+    assert session.read_bytes() == before

@@ -81,6 +81,8 @@ SCENARIOS = [
              "limit travel to 23 m and prefer the greatest gap.",
              {"clearance": 0.75, "max_altitude": 4.0, "max_distance": 23.0, "preference": "clearance"}),
     Scenario("obstacles-only", CUSTOM, "Bring in the obstacles from case b.", {"obstacle_case": "B"}),
+    Scenario("obstacle-shorthand", A, "now introduce obstacle B and find the shortest route",
+             {"obstacle_case": "B", "preference": "shortest"}),
     Scenario("paraphrase", CUSTOM, "Pick whichever route covers the fewest metres.",
              {"preference": "shortest"}),
     Scenario("informal", A, "pls gimme 3 paths, biggest gap from obstacles wins",

@@ -68,6 +68,19 @@ end
 ```
 
 Each invocation validates the result against [the official schema](schema/result.schema.json).
+The file starts with the decision, the recommendation and its explanation.
+The terminal compares the valid routes and prints the recommended waypoints.
+For example, a Case A search using a single detour batch can produce this table.
+
+```text
+OK  |  Shortest  |  Attempts 1/12
+
+Rank  Route     Length    Min clearance   Waypoints
+   1  R1     10.071 m          0.500 m           4   <-- Recommended
+   2  R2     10.071 m          0.500 m           4
+   3  R3     11.602 m          0.500 m           4
+```
+
 Read the file's `status` to determine the outcome. Exit code 0 means a
 file was written, including an error result. An unusable output path returns
 a nonzero exit code. Keep the scene, session and output paths separate.
@@ -96,6 +109,11 @@ python run.py --scene datasets/case_c.json --request "Find three routes and reco
 The B requests keep scene ID A because the user imports only the obstacles
 from the sibling file `case_b.json`. Check `constraints_applied.obstacle_ids`
 for both O1 and O2. A failed request leaves the previous session intact.
+
+For single-letter cases, “Introduce obstacle B and find the shortest route”
+imports the Case B obstacle set and selects shortest. It keeps the active
+altitude cap. Starting from Case A, the cap stays at 9 m and the same three
+routes can still win. Ask explicitly for 4 m to reproduce the required B run.
 
 The [saved Case A result](results/result_A.json) comes from a live Groq run.
 Recheck it and exercise the CLI offline with
@@ -129,6 +147,35 @@ The console starts with Case A. Type one line at a time at the `You>` prompt.
 Each natural-language request sends the current scene and request to the
 provider. Each model call shows the chosen tool and arguments. Python displays
 the applied constraints, validation results, ranked metrics and waypoints.
+
+### Optional live terminal view
+
+Add `--live` to the console or evaluator command to watch the search
+update in place and see the validated paths drawn from start to goal.
+
+```sh
+env LLM_PROVIDER=ollama .venv/bin/python -m agent.console --live
+```
+
+S and G mark the endpoints. Wireframes show obstacle boxes. Each time
+the ranked set changes, markers follow the validated 3D segments at the
+same simulated speed. The shortest path finishes first. The playback line
+shows the distance travelled and current XYZ position of R1. Rejected
+paths stay still. A batch with no valid candidates can show one rejected
+example in red or with `x` characters.
+
+Playback adds about 0.8 seconds for an intermediate set and 2.6 seconds
+for a new final set. It adds no model calls. These durations are display
+timings only. Overlapping lines in the projection can be at different
+depths. Use the calculated clearance to judge a route.
+
+The view uses standard error on interactive terminals at least 72 columns
+wide and 20 lines high. Set `NO_COLOR=1` for ASCII with moving `@` markers.
+Terminals with `TERM=dumb` get a static final diagram. Without `--live`,
+there is no playback or added wait. Both modes write the same JSON for
+the same model decisions.
+
+### Navigation requests
 
 The agent treats “fastest” and “quickest” as requests for the shortest
 route, assuming equal, constant speed on every path. The scene has no
@@ -496,10 +543,12 @@ origins only. `OLLAMA_MODEL` defaults to `qwen3:4b`. The adapter uses a
 4,096-token context and a 256-token response limit. The opt-in local tests
 select Ollama directly, independently of the shell's provider setting.
 
-Ollama offers all three search strategies at the start of each request.
+Both providers offer all three search strategies at the start of each request.
 After a search, the model chooses among the remaining strategies. Once
 all three have run, it can repeat A* with new samples until it finds three
-distinct routes or reaches the 12-attempt limit. Set
+distinct routes or reaches the 12-attempt limit. Python rejects a choice
+outside the current list before it spends a planning attempt. The usual
+three-retry limit applies to those invalid replies. Set
 `OLLAMA_FILTER_STRATEGIES=0` to allow all strategies on every attempt.
 This setting only affects Ollama.
 
@@ -517,7 +566,7 @@ Use explicit measurements and case identifiers and check the applied settings.
 
 ### Extended local tests
 
-Run the following command to exercise the installed Ollama model with 21 tests.
+Run the following command to exercise the installed Ollama model with 22 tests.
 
 ```sh
 .venv/bin/python -m pytest -v --tb=short tests/live_ollama_robustness.py
@@ -528,7 +577,7 @@ covers the assignment sequence, an impossible limit and recovery after the
 limit is relaxed. A second test runs the evaluator CLI twice in a shared
 session, switching from maximum clearance to fastest. Add `-k fastest -s`
 to run just this check and see both recommendations.
-The other 19 tests run independently. They cover custom
+The other 20 tests run independently. They cover obstacle shorthand, custom
 settings, a wall, invalid endpoints, boundary values, mixed and relative
 limits, typos, informal requests, Hindi, Hinglish and Spanish. Each test
 checks the expected scene and result schema, then checks the selected
@@ -536,7 +585,7 @@ routes and ranking or the expected proof. Logs and sessions use pytest's
 temporary directories. Add `-k hindi` to rerun a single example.
 Add `--lf` to rerun the tests that failed in the previous run.
 
-These 26 requests can take several minutes on CPU. The default offline suite
+These 27 requests can take several minutes on CPU. The default offline suite
 uses simulated replies to exercise the same checks. Only the explicit live
 command tests Qwen's interpretation and tool choices on these examples.
 

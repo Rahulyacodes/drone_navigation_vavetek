@@ -6,9 +6,11 @@ from pathlib import Path
 
 from jsonschema import ValidationError
 
+from agent.display import format_result
 from agent.errors import ToolExecutionError, ToolInputError
 from agent.events import LogError, new_log_path
 from agent.files import write_text_atomic
+from agent.live import LiveSearch
 from agent.loop import run_agent
 from agent.results import build_result, encode_result, error_result
 from agent.session import SessionError, load_session, save_session
@@ -32,7 +34,8 @@ def _run(args: argparse.Namespace) -> dict:
         model = configured_provider()
         log_path = new_log_path()
         print(f"Execution log: {log_path}", file=sys.stderr)
-        state = run_agent(args.request, scene, args.scene.parent, model, log_path=log_path)
+        state = run_agent(args.request, scene, args.scene.parent, model, log_path=log_path,
+                          on_search=LiveSearch() if args.live else None)
         attempts = state.attempts
         result = build_result(state)
         # Publish only schema-valid results. An output failure leaves the session unchanged.
@@ -62,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--request", default="", help="Navigation instruction")
     parser.add_argument("--out", required=True, type=Path, help="Result JSON file")
     parser.add_argument("--session", type=Path, help="Optional saved scene settings")
+    parser.add_argument("--live", action="store_true", help="Animate validated 3D routes in the terminal")
     args = parser.parse_args(argv)
 
     try:
@@ -75,7 +79,8 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as exc:
         print(f"Cannot write result {args.out}: {exc.strerror}", file=sys.stderr)
         return 1
-    print(f"{result['status']} | {args.out}")
+    print(format_result(result))
+    print(f"\nSaved  {args.out}")
     return 0
 
 

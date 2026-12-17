@@ -4,7 +4,6 @@ import json
 import math
 import os
 import re
-from copy import deepcopy
 from dataclasses import dataclass
 from http.client import HTTPConnection, HTTPException
 from urllib.parse import urlsplit
@@ -12,8 +11,9 @@ from urllib.parse import urlsplit
 from jsonschema import Draft202012Validator
 
 from agent.errors import ModelResponseError, ProviderError, TemporaryProviderError
+from agent.intent import PREFERENCE_ONLY
 from agent.prompts import PLAN, SPEED_GUIDANCE
-from agent.tools import ToolCall
+from agent.tools import ToolCall, filter_strategies
 
 
 EXTRACT = """Extract explicit changes from the navigation request. Return only changed
@@ -45,18 +45,6 @@ RANKING = re.compile(
     r"widest|greatest|largest|biggest|fewest|farthest|furthest|maximi[sz]e|minimi[sz]e|"
     r"(?:max(?:imum)?|more|most|greater|higher)\s+(?:clearance|gap|separation|space)|"
     r"(?:min(?:imum)?|least|less)\s+(?:distance|length)|as far as possible)\b", re.I,
-)
-# Only a standalone choice can exclude all other edits. Mixed or negated
-# requests still use the full interpretation schema.
-PREFERENCE_ONLY = re.compile(
-    r"(?:(?:please|now)[,\s]+)*(?:(?:give|show|find|recommend|pick|choose|prefer)"
-    r"(?:\s+me)?\s+)?(?:(?:a|the)\s+)?"
-    r"(?:(?:route|path|option|one)\s+with\s+(?:the\s+)?)?"
-    r"(?:(?P<shortest>shortest|fastest|quickest)|"
-    r"(?P<clearance>(?:max(?:imum)?|greatest|widest|largest|biggest|maximi[sz]e)"
-    r"\s+(?:minimum\s+)?(?:clearance|gap|separation)))"
-    r"(?:\s+(?:route|path|option|one))?(?:\s+(?:among|of)\s+all)?(?:[,\s]+please)?[.!?]*",
-    re.I,
 )
 LIMIT_FIELDS = {
     "max_altitude": re.compile(r"\b(altitude|ceiling|height|higher|high|below)\b", re.I),
@@ -186,23 +174,6 @@ def decision_schema(tools: list[dict]) -> dict:
         for tool in tools
     ]
     return choices[0] if len(choices) == 1 else {"anyOf": choices}
-
-
-def filter_strategies(context: dict, tools: list[dict]) -> list[dict]:
-    """Offer untried searches first, then keep A* available for fresh samples."""
-    history = context.get("history", [])
-    if not history:
-        return tools
-    used = {batch["strategy"] for batch in history}
-    options = deepcopy(tools)
-    for tool in options:
-        if tool["name"] != "generate_routes":
-            continue
-        strategy = tool["parameters"]["properties"]["strategy"]
-        # Explore untried methods first. Only A* varies with the seed.
-        untried = [s for s in strategy["enum"] if s not in used]
-        strategy["enum"] = untried or ["astar"]
-    return options
 
 
 def _payload(model: str, context: dict, tools: list[dict]) -> dict:

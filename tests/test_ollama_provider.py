@@ -106,7 +106,7 @@ def test_ollama_console_resumes_cli_session_without_key(endpoint, monkeypatch, t
     assert len(resumed.obstacles) == 2
     output = capsys.readouterr().out
     assert "Provider Ollama" in output and "qwen3:4b" in output
-    assert "Rank 1 (recommended)" in output
+    assert "<-- Recommended" in output
     assert connection.call_count == 4
     assert all(p["model"] == "qwen3:4b" and "format" in p for p in payloads(connection))
 
@@ -600,3 +600,44 @@ def test_clearance_alias_does_not_constrain_other_intents(endpoint, instruction,
     endpoint(response("interpret_request", **updates))
     active = interpret_request(instruction, SCENE, DATASETS, OllamaProvider())
     assert active == SCENE.model_copy(update=updates)
+
+
+@pytest.mark.parametrize("previous", ["shortest", "clearance"])
+def test_obstacle_shorthand_recovers_from_empty_update(endpoint, previous):
+    request = "now introduce obstacle B and find the shortest route"
+    scene = SCENE.model_copy(update={"preference": previous})
+    connection = endpoint(INTERPRET, response("interpret_request", obstacle_case="B", preference="shortest"),
+                          DIRECT, DETOUR)
+    state = run_agent(request, scene, DATASETS, OllamaProvider())
+    calls = payloads(connection)
+    grammar = calls[0]["format"]["properties"]["arguments"]
+    assert set(grammar["required"]) == {"obstacle_case", "preference"}
+    assert context(calls[0])["request"] == request
+    assert "retry_feedback" in context(calls[1])
+    assert [o["id"] for o in context(calls[2])["scene"]["obstacles"]] == ["O1", "O2"]
+    assert state.scene == SCENE.model_copy(update={"obstacles": load_scene(DATASETS / "case_b.json").obstacles})
+    assert state.attempts == 2 and len(state.selected) == 3
+    # The 9 m ceiling still permits the overflight. O2 blocks the low-y bypass.
+    batch = state.history[-1]
+    assert batch.summary()["valid"] == 9
+    bypass = (scene.start, (1, 0, 2), (9, 0, 2), scene.goal)
+    assert any(r.waypoints == bypass and "obstacle_clearance" in r.failed_checks for r in batch.reports)
+
+
+def test_missing_obstacle_update_never_plans_with_old_scene(endpoint):
+    connection = endpoint(*[INTERPRET] * 4)
+    with pytest.raises(ModelResponseError) as error:
+        run_agent("Introduce obstacle B.", SCENE, DATASETS, OllamaProvider())
+    assert error.value.attempts == 0 and connection.call_count == 4
+
+
+@pytest.mark.parametrize("request_text", [
+    "Don't add obstacle B.", "Introduce obstacle O2.", "Increase obstacle clearance to 2 m.",
+    "Use case B obstacles and limit altitude to 4 m.", "Add obstacle B and obstacle C.",
+])
+def test_shorthand_does_not_force_unrelated_or_mixed_requests(endpoint, request_text):
+    connection = endpoint(INTERPRET)
+    interpret_request(request_text, SCENE, DATASETS, OllamaProvider())
+    schema = payloads(connection)[0]["format"]["properties"]["arguments"]
+    assert "obstacle_case" not in schema.get("required", [])
+    assert "max_altitude" in schema["properties"]

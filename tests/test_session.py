@@ -69,7 +69,7 @@ def test_assignment_follow_ups_replan_after_restart(monkeypatch, tmp_path, capsy
     assert planning["attempts_remaining"] == 12 and planning["history"] == []
     assert planning["ranked_routes"] == [] and planning["proof"] is None
     assert load_session(path) == before.model_copy(update={"preference": "clearance"})
-    assert "Rank 1 (recommended)  |  Length 18.000 m  |  Clearance 3.000 m" in capsys.readouterr().out
+    assert "1 R1 18.000 m 3.000 m 4 <-- Recommended" in " ".join(capsys.readouterr().out.split())
 
 
 def test_infeasible_settings_persist_and_can_be_relaxed(monkeypatch, tmp_path):

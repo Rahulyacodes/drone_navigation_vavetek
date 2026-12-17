@@ -9,9 +9,9 @@ import pytest
 from agent.loop import run_agent
 from agent.results import build_result
 from agent.state import MAX_ATTEMPTS, AgentState
-from agent.tools import tool_definitions
+from agent.tools import filter_strategies, tool_definitions
 from navigation.models import Scene
-from providers.ollama_provider import OllamaProvider, filter_strategies
+from providers.ollama_provider import OllamaProvider
 from tests import benchmark_ollama as bench
 from tests.live_ollama_robustness import A, DATASETS, OPEN
 

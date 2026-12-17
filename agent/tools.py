@@ -1,5 +1,6 @@
 """Describe the allowed navigation tools and validate calls before execution."""
 
+from copy import deepcopy
 from dataclasses import replace
 from typing import ClassVar
 
@@ -61,6 +62,23 @@ def tool_definitions(state: AgentState) -> list[dict]:
         schema.pop("title", None)
         definitions.append({"name": name, "description": tool.description, "parameters": schema})
     return definitions
+
+
+def filter_strategies(context: dict, tools: list[dict]) -> list[dict]:
+    """Offer untried searches first, then keep A* available for fresh samples."""
+    history = context.get("history", [])
+    if not history:
+        return tools
+    used = {batch["strategy"] for batch in history}
+    options = deepcopy(tools)
+    for tool in options:
+        if tool["name"] != "generate_routes":
+            continue
+        strategy = tool["parameters"]["properties"]["strategy"]
+        # Explore untried methods first. Only A* varies with the seed.
+        untried = [s for s in strategy["enum"] if s not in used]
+        strategy["enum"] = untried or ["astar"]
+    return options
 
 
 def call_tool(state: AgentState, call: ToolCall) -> AgentState:
