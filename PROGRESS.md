@@ -163,7 +163,126 @@ terminal succeeded in the shared virtual environment. Tests run offline.
   the schema. Independent segment distance checks covered 196 returned
   routes, and the reported rejection reasons matched 499 rejected candidates.
 
+## Steps 10.1 and 10.2 — Local model compatibility, 17 December 2026
+
+- Confirmed Ollama is installed. The user's terminal reported Qwen3 4B
+  loaded on CPU with a 4,096-token context and a 3.2 GB model footprint.
+- Added an opt-in local check for four first-response tool decisions using
+  the agent's prompts, schemas and validation. All 248 tests and 6 subtests
+  passed offline, including simulated successful and failed responses.
+- The first live run on Ollama 0.40.21 returned zero native tool calls in
+  four requests. Wall times were 34.86–43.41 s, throughput 8.8–9.0 tokens/s
+  and model size 3.19 GB on CPU. The first probe did not record the stop
+  reason or generated token count, so the cause remains unconfirmed.
+- The live rerun with `/no_think` hit the 256-token limit on the first native
+  scenario. The separate structured JSON check passed all four scenarios.
+- With the same prompts and 4,096-token context, all four native checks
+  hit the 512-token response limit. Each response mentioned an available
+  tool, but none contained a tool tag or a native call. The four checks
+  took 283.67 s total, compared with 59.54 s for structured JSON.
+- Experiment 2 adds `--optimized` to the local compatibility check. It changes
+  the system prompts and tool descriptions, with one example per task type.
+  Offline tests verify all other request fields match the native baseline
+  and that tool tags in plain text cannot pass. The live run passed 0/4.
+  All four responses reached 512 tokens without a native call or tool tags.
+  Total time was 273.36 s, averaging 68.34 s per request. The cause remains
+  unconfirmed. Structured JSON is the recommended local approach.
+
+## Step 10.3 complete — Local structured JSON provider, 17 December 2026
+
+- Added an Ollama adapter for the existing agent loop. It shares the tool
+  schema builder with the compatibility probe. The adapter rejects incomplete
+  or ambiguous decisions and uses the existing retry budget.
+- Replayed the earlier Qwen preference response against custom settings.
+  Added checks for echoed limits, unrelated obstacle imports, route counts,
+  combined changes and relative instructions.
+- All 301 tests and 6 subtests passed offline. Simulated HTTP responses
+  exercised the real agent, planners and result validation on Cases A, B and C.
+  The dependency check found no conflicts.
+- The first live run passed two of three requests. On the 6 m follow-up
+  the model changed the preference to shortest and searched 12 times
+  without checking feasibility.
+- Added a guard against unrequested preference changes in the local provider.
+  The shared agent now checks feasibility once after an unsuccessful first
+  batch if the model skipped the check. It logs the automatic action and
+  retries a failed check independently of the completed search.
+- The offline replay preserved the clearance preference and proved the
+  distance limit after one direct attempt. All 319 tests and 6 subtests
+  passed.
+- The Qwen3 4B live rerun passed all three connected requests in 79.07 s
+  (38.14 s, 20.63 s and 20.30 s). The logs confirm that the first two
+  requests retained the 23 m limit and returned three distinct routes each.
+  The last request retained the clearance preference, Case B obstacles and
+  4 m altitude cap. After Qwen chose a direct path, Python rejected it and
+  proved the 6 m distance limit infeasible in one planning attempt.
+
+## Local robustness checks before Step 10.4
+
+- Added 20 opt-in tests covering 24 requests including five saved-session
+  requests, independent constraint changes, custom scenes and varied wording.
+- Simulated responses exposed dropped preferences on unfamiliar wording and
+  unrelated numeric changes on single-limit requests. Adjusted the Ollama
+  adapter and preserved the user's Unicode text in the model prompt.
+- All 343 offline tests and 6 subtests passed. A separate offline run covered
+  480 combinations of scene, preference, altitude, distance and clearance
+  with scripted decisions. All 358 returned routes passed validation.
+- The first extended Qwen3 4B run passed 15 of 20 tests in 634.54 s.
+  Four requests kept the old distance or clearance value, including the
+  fifth request in the saved session. The Hinglish request changed the
+  distance to 3 m and kept the shortest preference. The logs showed no
+  retries. They recorded applied settings, not the original model replies.
+- Narrowed the Ollama response schema for explicit single measurements
+  and qualitative obstacle separation. Added checks for stale or missing
+  limits, zero clearance, mixed-language requests and retry exhaustion.
+  All 361 offline tests and 6 subtests passed.
+- All five previously failing live tests passed in 252.48 s. The logs
+  showed zero retries across nine requests. The saved session recovered
+  from 6 m to 23 m with the preference and prior constraints preserved.
+  The Hinglish request selected clearance and retained the 30 m limit.
+- The full live rerun passed all 20 tests. Execution logs covered 24 requests
+  with no retries. Nineteen requests returned three distinct valid routes
+  each and five returned proofs of infeasibility.
+
+## Step 10.4 — Provider selection, 17 December 2026
+
+- The evaluator CLI and interactive console now share the `LLM_PROVIDER`
+  setting. `ollama` selects local structured JSON without a key. The default
+  `openai` selects the compatible API client. The explicit console shortcut
+  `--groq` still overrides the environment.
+- The console prints the selected provider and model at startup. Confirmed
+  local startup without API keys. The default and local configurations each
+  passed all 364 offline tests and 6 subtests. Simulated HTTP responses
+  verified that the console can resume a CLI session and that a local error
+  never sends the request to the hosted API.
+- Verified the user's local console run with Qwen3 4B. The log shows six
+  model calls and five planning attempts in 55.33 s. Replaying the strategies
+  reproduced the same three ranked routes. The first three A* calls returned
+  the same path. The scene already preferred shortest, so the run does not
+  establish whether "fastest" switches the preference from clearance.
+- The follow-up console test confirmed a missed preference change. After
+  maximum clearance, "fastest" kept clearance and returned the 18 m route.
+  Both providers now receive constant-speed guidance. For standalone speed
+  requests the Ollama schema requires an explicit shortest preference.
+  The offline CLI replay rejected an empty update and switched from 18 m
+  to 10.071 m with all other constraints unchanged.
+- All 372 offline tests and 6 subtests passed. The new live CLI test passed
+  in 33.56 s with no retries. Both result files passed schema validation,
+  all six routes passed validation and the saved session retained shortest.
+  The other 20 live tests passed before this fix and were deselected here.
+- The full live rerun passed 20 of 21 tests. The first request in the CLI
+  preference test kept shortest instead of selecting maximum clearance.
+  The test stopped before the fastest request. The log showed no retries.
+- Extended the standalone preference check to cover maximum clearance,
+  shortest and related phrases. Simulated missing and stale preferences
+  triggered retries before planning. Exhausted retries kept the previous
+  session intact. All 384 offline tests and 6 subtests passed.
+- The targeted live CLI rerun passed without retries. Both files passed
+  schema validation and all six routes were valid, distinct within each
+  result and correctly ranked. The recommendation changed from 18.000 m
+  with 3.000 m clearance to 10.071 m with 0.500 m clearance. The session
+  retained shortest and all other settings stayed unchanged. The other
+  20 live tests passed in the preceding run and were deselected here.
+
 ## Next
 
-Pending approval for local Ollama integration. The remaining live submission
-results and final checks follow later.
+Measure latency, model calls, token usage and redundant searches before optimization.

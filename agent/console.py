@@ -193,6 +193,8 @@ def main() -> None:
         model = _groq_provider(os.getenv("GROQ_API_KEY") or None)
     else:
         model = configured_provider()
+    provider = "Groq" if _uses_groq(model) else type(model).__name__.removesuffix("Provider")
+    print(f"Provider {provider}  |  Model {model.model}")
     interact(args.scene, model, args.session)
 
 

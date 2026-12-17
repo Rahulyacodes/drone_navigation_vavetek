@@ -78,7 +78,25 @@ def test_budget_exhaustion_is_distinct_from_infeasibility(tmp_path):
     assert events[-1]["attempts"] == 12
     assert events[-1]["summary"] == "Planning budget exhausted."
     assert sum(e["event"] == "validation" for e in events) == 12
+    assert sum(e["event"] == "automatic_check" for e in events) == 1
     assert not any(e["event"] == "retry" for e in events)
+
+
+def test_proof_after_rejection_preserves_the_attempt_and_skips_more_model_calls(tmp_path):
+    path = tmp_path / "distance.jsonl"
+    model = Mock()
+    limit = ToolCall(name="interpret_request", arguments={"max_distance": 6})
+    model.choose_tool.side_effect = [limit, DIRECT]
+    state = run_agent("Limit distance to 6 m.", load_scene(DEFAULT_SCENE),
+                      DEFAULT_SCENE.parent, model, log_path=path)
+    events = read_events(path)
+    assert state.proof.code == "DISTANCE_LIMIT" and state.attempts == 1
+    assert model.choose_tool.call_count == sum(e["event"] == "model_call" for e in events) == 2
+    assert [e["tool"] for e in events if e["event"] == "tool_call"] == [
+        "interpret_request", "generate_routes", "check_feasibility",
+    ]
+    assert events[-4]["event"] == "automatic_check"
+    assert events[-2]["proof"] == "DISTANCE_LIMIT"
 
 
 def test_error_log_omits_prompts_keys_and_untrusted_fields(monkeypatch, tmp_path):
