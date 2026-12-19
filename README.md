@@ -1,8 +1,8 @@
 # Autonomous 3D Navigation Agent
 
-**GitHub repository** · [Rahulyacodes/drone_navigation_vavetek](https://github.com/Rahulyacodes/drone_navigation_vavetek)
+This app plans routes for a virtual drone through a 3D space. Give it a map with a start point, a destination and obstacles. Then ask in plain English, “Find the shortest route and stay below 4 metres.”
 
-Give the agent a scene and a request. It returns up to three distinct, validated routes and explains its recommendation.
+The agent checks each path against your flight limits and shows up to three options. It explains which route it recommends and why. You can change the obstacles or ask for more space around them, and the agent will plan again.
 
 **Steps 1–2** verify the project offline. **Steps 3–5** run a live request. Use the same terminal throughout.
 
